@@ -153,7 +153,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <body>
 <div class="wrap">
 
-<p class="sub" style="margin:0 0 10px">v0.26 — v0.25の実スペース再検証で「音声はメーターまで届いているのに認識結果が一度も返らない（認識0件）」問題への対策版です。<strong>①診断表示（最優先）</strong>：音声認識のエラー種別（network / not-allowed / audio-capture / no-speech など）と発生時刻、開始・終了イベントを、ライブ通訳カード内の「音声認識の診断」欄とレポートに必ず記録します。認識が返らないとき、なぜ返らないかが画面で分かります。<strong>②開始・再開の単純化</strong>：v0.25で入れた世代ガードやウォッチドッグ式の再初期化は外し、以前の版で実際に認識が返っていた単純な方式（継続認識＋終了イベントでの自動再開）に戻しました。停止→開始もこの単純な経路で確実に動きます。<strong>③認識セルフチェック</strong>：スペースに入る前に押せるボタンを追加。既知の英語文を再生し、認識が返れば合格、返らなければエラー情報をその場に表示します。検証一式・返事（JA→EN）・固有名詞辞書・翻訳ベンチ・レポート・暫定字幕0.5秒・音量不足の参考値注記はそのまま使えます。</p>
+<p class="sub" style="margin:0 0 10px">v0.27 — v0.26の実スペース再検証で判明した「認識セッションが1秒未満で終了→即再開を繰り返す空回り（開始633回・終了814回・確定結果0件）」への対策版です。<strong>①空回りの停止と可視化</strong>：1秒未満で終わるセッションが5回続いたら自動再開を止め、診断欄に「認識セッションが即終了しています」と明示します。再開間隔も段階的に空けます（250ms→最大5秒）。各セッションの継続時間（ms）を診断に記録し、開始・終了カウンタはセッション単位で数え直して一致させました。<strong>②セルフチェックの修正</strong>：セッションを張り直し続ける暴走をやめ、1回だけセッションを張って結果を待つ形にしました。結果が返る前に終わったら、その継続時間と理由で不合格を表示します。<strong>③検証前の事前チェック</strong>：60秒検証の開始前にテスト音声を流し、「入力音量が実際に動くこと」と「認識が1件でも返ること」を確認します。どちらかが欠けたら検証を始めず、理由（音が届いていない／認識が返らない）を画面に表示して止めます。<strong>④開始ボタンの即時反映</strong>：空回りを止めたうえで、開始ボタンと状態表示はクリックした瞬間に切り替わります。検証一式・返事（JA→EN）・固有名詞辞書・翻訳ベンチ・レポート・暫定字幕0.5秒・音量不足の参考値注記・診断表示はそのまま使えます。</p>
 
 <!-- status strip -->
 <div class="strip" aria-label="現在の状態">
@@ -222,7 +222,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <p class="sub mono" style="margin:0 0 2px" id="diagCounts">開始 0 回 ・ 終了 0 回 ・ エラー 0 件 ・ 確定結果 0 件</p>
 <p class="sub" style="margin:0 0 6px" id="diagLastError">エラーはまだ記録されていません</p>
 <div class="diag-list" id="diagList"><div class="empty">まだ診断イベントがありません。「通訳を開始」か「認識セルフチェック」を実行すると、開始・終了・エラーがここに記録されます。</div></div>
-<p class="sub" style="margin:8px 0 0">見方：<strong>network</strong> が繰り返し出る＝Chromeの認識サーバーに届いていない（回線／VPN／プロキシ）。<strong>not-allowed</strong>＝マイク許可の問題。<strong>audio-capture</strong>＝マイクが取れていない。<strong>no-speech</strong>＝無音で自動再開するだけ（故障ではない）。開始→終了を短時間に繰り返す場合は、直前のエラーを確認してください。この診断はレポートにも含まれます。</p>
+<p class="sub" style="margin:8px 0 0">見方：<strong>network</strong> が繰り返し出る＝Chromeの認識サーバーに届いていない（回線／VPN／プロキシ）。<strong>not-allowed</strong>＝マイク許可の問題。<strong>audio-capture</strong>＝マイクが取れていない。<strong>no-speech</strong>＝無音で自動再開するだけ（故障ではない）。開始→終了を短時間に繰り返す場合は、直前のエラーを確認してください。各セッションの継続時間（ms）も記録されます。1秒未満の終了が5回続くと「認識セッションが即終了しています」と表示して自動再開を止めます（再開間隔も段階的に空けます）。この診断はレポートにも含まれます。</p>
 </div>
 </section>
 
@@ -234,7 +234,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <li>Xスペースに入室し、配線ガイド通りにスペース音声をこのページの入力へ渡す（入力ソースを選択）</li>
 <li>このページで「通訳を開始」→ 音量が 40〜75 に入るようゲイン調整</li>
 <li>先に下の「認識精度テスト」か「CC照合」のどちらかで精度を測る（未測定のままでは「実用可」になりません）</li>
-<li>下の「60秒検証を開始」を押す（途中で「今すぐ判定」も可）</li>
+<li>下の「60秒検証を開始」を押す（まず事前チェック：テスト音声で「音量が実際に動くこと」と「認識が1件でも返ること」を確認し、欠けたら理由を表示して開始しません。通過後に60秒の計測が始まります。途中で「今すぐ判定」も可）</li>
 <li>判定とレポートが出る → 「レポートをコピー」でそのまま共有</li>
 </ol>
 <div class="controls">
@@ -386,7 +386,8 @@ provTimer:null, provLastText:"", provLastChange:0, provDoneText:"", provSeq:0, p
 replyEntries:[], replyRecog:null, replyListening:false, replyCurrentEn:"",
 lastResultAt:0, lastSpeechLevelAt:0,
 diag:[], diagCounts:{start:0, end:0, error:0, result:0}, lastError:null, selfCheckActive:false,
-autoDb:0, speechAvg:0, agcLast:0, lastSpeechAt:0, verifyLowVolume:false, lastVerify:null
+autoDb:0, speechAvg:0, agcLast:0, lastSpeechAt:0, verifyLowVolume:false, lastVerify:null,
+shortStreak:0, spinHalted:false, lastSessionMs:null, resultSeq:0, prechecking:false
 };
 
 var BENCH = [
@@ -590,7 +591,7 @@ case "language-not-supported": return "このブラウザでは英語（en-US）
 default: return "";
 }
 }
-var DIAG_LABELS = {start:"開始", end:"終了", error:"エラー", result:"結果", nomatch:"候補なし", selfcheck:"検証"};
+var DIAG_LABELS = {start:"開始", end:"終了", error:"エラー", result:"結果", nomatch:"候補なし", selfcheck:"検証", halt:"自動停止"};
 function logDiag(type, detail){
 var e = {time:new Date(), type:type, detail:detail || ""};
 state.diag.unshift(e);
@@ -605,7 +606,7 @@ updateReport();
 function renderDiag(){
 var c = state.diagCounts;
 var cntEl = $("diagCounts"); if(!cntEl) return;
-cntEl.textContent = "開始 " + c.start + " 回 ・ 終了 " + c.end + " 回 ・ エラー " + c.error + " 件 ・ 確定結果 " + c.result + " 件";
+cntEl.textContent = "開始 " + c.start + " 回 ・ 終了 " + c.end + " 回 ・ エラー " + c.error + " 件 ・ 確定結果 " + c.result + " 件" + (state.lastSessionMs != null ? " ・ 直近セッション " + state.lastSessionMs + " ms" : "") + (state.spinHalted ? " ・ ⚠ 即終了が続いたため自動再開を停止中" : "");
 var leEl = $("diagLastError");
 if(state.lastError){
 var hint = errorHint(state.lastError.detail);
@@ -621,7 +622,7 @@ return;
 state.diag.slice(0, 30).forEach(function(e){
 var d = document.createElement("div"); d.className = "diag-item";
 var tag = document.createElement("span");
-tag.className = "diag-tag" + (e.type === "error" ? " err" : e.type === "result" ? " ok" : "");
+tag.className = "diag-tag" + (e.type === "error" || e.type === "halt" ? " err" : e.type === "result" ? " ok" : "");
 tag.textContent = DIAG_LABELS[e.type] || e.type;
 var tx = document.createElement("span"); tx.className = "diag-text"; tx.textContent = e.detail;
 var tm = document.createElement("span"); tm.className = "diag-time mono"; tm.textContent = fmtTime(e.time);
@@ -635,6 +636,11 @@ var el = $("diagStatus"); if(!el) return;
 el.classList.remove("warn");
 if(state.selfCheckActive){ el.textContent = "セルフチェック実施中…"; return; }
 if(!state.running){ el.textContent = "待機中 — 認識は動いていません"; return; }
+if(state.spinHalted){
+el.classList.add("warn");
+el.textContent = "⚠ 認識セッションが即終了しています（1秒未満の終了が繰り返されたため、自動再開を停止しました）。入力経路と下のイベント履歴（各セッションの継続時間）を確認し、「停止」→「開始」で再試行してください";
+return;
+}
 var now = Date.now();
 var heard = state.lastSpeechLevelAt && (now - state.lastSpeechLevelAt) < 8000;
 if(heard && state.lastResultAt && (now - state.lastResultAt) > 10000){
@@ -652,9 +658,11 @@ var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if(!SR) return null;
 var r = new SR();
 r.lang = "en-US"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
-r.onstart = function(){ logDiag("start", "音声認識セッション開始"); };
+r.onstart = function(){ r._t0 = Date.now(); r._counted = true; logDiag("start", "音声認識セッション開始"); };
 r.onresult = function(ev){
 state.lastResultAt = Date.now();
+state.resultSeq++;
+state.shortStreak = 0;
 for (var i=ev.resultIndex;i<ev.results.length;i++){
 var res = ev.results[i];
 var txt = res[0].transcript.trim();
@@ -685,10 +693,22 @@ fullStop();
 };
 r.onnomatch = function(){ logDiag("nomatch", "音声はあったが認識候補がありませんでした"); };
 r.onend = function(){
-logDiag("end", "音声認識セッション終了" + (state.running ? "（継続認識のため自動で再開します）" : ""));
-if(state.running && state.recog === r){
-setTimeout(function(){ if(state.running && state.recog === r){ try{ r.start(); }catch(e){} } }, 250);
+var dur = (r._t0 != null)? Date.now() - r._t0: null;
+r._t0 = null;
+if(r._counted){ r._counted = false; state.lastSessionMs = dur; logDiag("end", "音声認識セッション終了（継続時間 " + (dur != null ? dur + " ms" : "不明") + "）"); }
+if(!state.running || state.recog !== r) return;
+// 空回り対策：1秒未満で終わるセッションが続いたら、再開間隔を段階的に空け、5回連続で自動再開を止める
+if(dur != null && dur < 1000){ state.shortStreak++; } else { state.shortStreak = 0; }
+if(state.shortStreak >= 5){
+state.spinHalted = true;
+logDiag("halt", "認識セッションが即終了しています（1秒未満の終了が " + state.shortStreak + " 回連続・直近 " + dur + " ms）— 自動再開を停止しました");
+toast("認識セッションが即終了を繰り返したため、自動再開を停止しました — 診断欄を確認してください");
+renderDiag();
+updateDiagStatus();
+return;
 }
+var delay = Math.min(5000, 250 * Math.pow(2, state.shortStreak));
+setTimeout(function(){ if(state.running && state.recog === r && !state.spinHalted){ try{ r.start(); }catch(e){} } }, delay);
 };
 return r;
 }
@@ -704,6 +724,7 @@ function startRecognition(){
 var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if(!SR) return false;
 stopRecognition();
+state.shortStreak = 0; state.spinHalted = false;
 var r = makeRecog();
 if(!r) return false;
 state.recog = r;
@@ -839,6 +860,9 @@ if(on &&!state.startedAt) state.startedAt = new Date();
 $("btnStart").addEventListener("click", function(){
 var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if(!SR){ toast("このブラウザは音声認識に未対応です（Chrome推奨）。翻訳ベンチは使えます"); return;}
+// クリックした瞬間にボタンと状態表示へ反映する（マイク取得の完了を待たない）
+$("btnStart").disabled = true;
+$("statusText").textContent = "開始中…";
 // 停止→開始：前回の認識・マイクを破棄してから、単純な方式で作り直す
 stopRecognition();
 stopAudio();
@@ -847,7 +871,7 @@ startAudio().then(function(){
 setRunning(true);
 startRecognition();
 toast("通訳を開始しました");
-}).catch(function(){ toast("マイクを取得できませんでした");});
+}).catch(function(){ setRunning(false); toast("マイクを取得できませんでした");});
 });
 $("btnStop").addEventListener("click", function(){
 fullStop();
@@ -883,6 +907,7 @@ logDiag("selfcheck", "セルフチェック開始（テスト文を再生しま�
 var r = new SR();
 r.lang = "en-US"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
 var done = false, heard = "", lastErr = "";
+var sessT0 = 0, sessCounted = false, earlyEnd = "";
 function finish(pass){
 if(done) return; done = true;
 state.selfCheckActive = false;
@@ -897,13 +922,15 @@ renderSelfResult("good", '<div class="big">判定：合格 ✓ 認識が返り�
 toast("セルフチェック合格 — 認識が返りました");
 } else {
 var why;
-if(lastErr){
+if(earlyEnd){
+why = escHtml(earlyEnd) + (lastErr ? " 直前のエラー: <strong>" + escHtml(lastErr) + "</strong>" + (errorHint(lastErr) ? " — " + escHtml(errorHint(lastErr)) : "") : " エラー記録はありませんでした。");
+} else if(lastErr){
 var hint = errorHint(lastErr);
 why = "発生したエラー: <strong>" + escHtml(lastErr) + "</strong>" + (hint ? " — " + escHtml(hint) : "");
 } else if(heard){
 why = "認識途中のテキストは返りましたが、確定できませんでした。";
 } else {
-why = "制限時間（15秒）内に認識結果が返らず、エラーも記録されませんでした。テスト音声がマイク入力に届いていないか、認識セッションが開始直後に終了している可能性があります。ライブ通訳カード内の診断欄で「開始→終了」の繰り返しがないか確認してください。";
+why = "制限時間（15秒）内に認識結果が返らず、エラーも記録されませんでした。セッション自体は続いていたため、テスト音声がマイク入力に届いていない可能性があります。テスト音声の再生中に音量メーターが動くか確認してください。";
 }
 logDiag("selfcheck", "セルフチェック不合格" + (lastErr ? " — エラー: " + lastErr : " — 結果なし・エラーなし"));
 renderSelfResult("bad", '<div class="big">判定：不合格 ✕ 認識が返りませんでした</div><p style="font-size:13px;margin:6px 0 0">' + why + '</p><p style="font-size:13px;margin:6px 0 0">詳細はライブ通訳カード内の「音声認識の診断」欄（開始・終了・エラーと時刻）を確認してください。</p>');
@@ -912,6 +939,7 @@ toast("セルフチェック不合格 — 診断欄を確認してください")
 updateDiagStatus();
 }
 r.onstart = function(){
+sessT0 = Date.now(); sessCounted = true;
 logDiag("start", "セルフチェック用セッション開始");
 var u = new SpeechSynthesisUtterance(SELF_SENTENCE);
 u.lang = "en-US"; u.rate = 0.92;
@@ -931,7 +959,15 @@ lastErr = ev.error || "unknown";
 logDiag("error", lastErr);
 if(lastErr==="not-allowed" || lastErr==="audio-capture" || lastErr==="service-not-allowed") finish(false);
 };
-r.onend = function(){ if(!done && state.selfCheckActive){ try{ r.start(); }catch(e){} } };
+r.onend = function(){
+// セルフチェックは1回だけセッションを張って結果を待つ（張り直し続ける暴走はしない）。結果が返る前に終わったら、その継続時間で不合格にする
+var dur = null;
+if(sessCounted){ sessCounted = false; dur = sessT0 ? Date.now() - sessT0 : null; state.lastSessionMs = dur; logDiag("end", "セルフチェック用セッション終了（継続時間 " + (dur != null ? dur + " ms" : "不明") + "）"); }
+if(done) return;
+if(heard){ finish(true); return; }
+earlyEnd = "認識セッションが結果を返す前に終了しました（継続時間 " + (dur != null ? dur + " ms" : "不明") + "）。";
+finish(false);
+};
 try{ r.start(); }catch(e){ lastErr = "start-failed"; finish(false); return; }
 setTimeout(function(){ finish(heard ? true : false); }, 15000);
 });
@@ -984,8 +1020,58 @@ if(!state.running){ $("statusDot").className="dot"; $("statusText").textContent=
 updateReport(avgLevel, fails);
 toast("検証が完了しました");
 }
-$("btnVerify").addEventListener("click", function(){
-if(!state.running){ toast("先に「通訳を開始」してください"); return;}
+/* 検証前の事前チェック：テスト音声を流し「入力音量が実際に動くこと」と「認識が1件でも返ること」を確認する。
+   どちらかが欠けたら検証を始めず、理由を表示して止める */
+function runPrecheck(done){
+var vw = $("verifyWarn");
+if(!("speechSynthesis" in window)){
+vw.textContent = "事前チェック不合格 — このブラウザではテスト音声を再生できないため、入力と認識の確認ができません。検証は開始していません。";
+vw.classList.add("show");
+done(false); return;
+}
+if(state.spinHalted){
+vw.textContent = "事前チェック不合格 — 認識が返らない状態です：認識セッションが即終了を繰り返し、自動再開が停止しています。ライブ通訳カード内の診断欄を確認し、「停止」→「開始」で再試行してください。検証は開始していません。";
+vw.classList.add("show");
+logDiag("selfcheck", "検証前の事前チェック不合格 — セッション即終了で自動再開が停止中");
+done(false); return;
+}
+state.prechecking = true;
+$("btnVerify").disabled = true;
+vw.textContent = "事前チェック中… テスト音声を再生し、入力音量の動きと認識の応答を確認しています（最大12秒）。";
+vw.classList.add("show");
+var baseSeq = state.resultSeq;
+var peak = 0, trough = 100, t0 = Date.now();
+var u = new SpeechSynthesisUtterance(SELF_SENTENCE + " Can you hear me clearly? Please check your microphone.");
+u.lang = "en-US"; u.rate = 0.92;
+speechSynthesis.cancel(); speechSynthesis.speak(u);
+var iv = setInterval(function(){
+var lv = state.lastLevel;
+if(lv > peak) peak = lv;
+if(lv < trough) trough = lv;
+var levelMoved = peak >= 20 && (peak - trough) >= 8;
+var recogOk = state.resultSeq > baseSeq;
+if(levelMoved && recogOk){
+clearInterval(iv); state.prechecking = false;
+vw.classList.remove("show");
+logDiag("selfcheck", "検証前の事前チェック合格（ピーク音量 " + Math.round(peak) + " / 認識応答あり）— 60秒検証を開始します");
+done(true); return;
+}
+if(Date.now() - t0 > 12000){
+clearInterval(iv); state.prechecking = false;
+$("btnVerify").disabled = false;
+if(!levelMoved){
+vw.textContent = "事前チェック不合格 — 音が届いていません：テスト音声の再生中、入力音量が動きませんでした（ピーク " + Math.round(peak) + "）。入力ソースの選択と配線（CABLE Output等）、再生側の音量を確認してください。検証は開始していません。";
+logDiag("selfcheck", "検証前の事前チェック不合格 — 音が届いていない（ピーク音量 " + Math.round(peak) + "）");
+} else {
+vw.textContent = "事前チェック不合格 — 認識が返りません：音量は動きました（ピーク " + Math.round(peak) + "）が、12秒以内に認識結果が1件も返りませんでした。ライブ通訳カード内の診断欄（エラー種別・セッション継続時間）を確認してください。検証は開始していません。";
+logDiag("selfcheck", "検証前の事前チェック不合格 — 認識が返らない（ピーク音量 " + Math.round(peak) + "）");
+}
+toast("事前チェック不合格 — 検証を開始しませんでした");
+done(false);
+}
+}, 200);
+}
+function beginVerify(){
 state.verifying=true; state.levelSum=0; state.levelN=0; state.peak=0;
 // 開始時点で入力が小さすぎる場合は警告する（この回の結果は参考値になる）
 var recent = state.levels.slice(-180);
@@ -1009,6 +1095,11 @@ var p = Math.min(100,(Date.now()-t0)/60000*100);
 $("verifyBar").style.width = p + "%";
 if(p>=100){ clearInterval(state.verifyTimer); computeVerdict();}
 },300);
+}
+$("btnVerify").addEventListener("click", function(){
+if(state.prechecking) return;
+if(!state.running){ toast("先に「通訳を開始」してください"); return;}
+runPrecheck(function(ok){ if(ok) beginVerify(); });
 });
 $("btnVerifyNow").addEventListener("click", function(){
 if(state.verifyTimer) clearInterval(state.verifyTimer);
@@ -1250,14 +1341,14 @@ var avgLatProv = provEs2.length? (provEs2.reduce(function(a,e){return a+e.latPro
 var fixTotal = state.entries.reduce(function(a,e){ return a + (e.fixes? e.fixes.reduce(function(x,f){return x+f.count;},0): 0); },0);
 var benchPassed = state.bench.filter(function(r){return r&&r.pass;}).length;
 var lines = [];
-lines.push("スペース通訳 検証レポート v0.26");
+lines.push("スペース通訳 検証レポート v0.27");
 lines.push("日時: " + new Date().toLocaleString("ja-JP"));
 lines.push("音量: 平均 " + avgLevel.toFixed(0) + " / 100 ・ ピーク " + Math.round(state.peak) + "（合格ライン 平均25 / v0.21実測は平均8で不合格）");
 if(state.lastVerify && state.lastVerify.low) lines.push("※注意: 直近の検証は平均音量 " + state.lastVerify.avgLevel.toFixed(0) + " が合格ライン（25）未満でした。この回の精度・遅延・件数は「音量不足の条件下の参考値」であり、実力より悪く／良く見える可能性があります。");
 lines.push("認識: " + n + " 件 ・ 翻訳成功率 " + (rate===null ? "–（未測定）" : rate + "%") + " ・ 平均遅延 暫定 " + avgLatProv + " 秒 / 確定 " + avgLat + " 秒（暫定字幕 " + state.provCount + " 回表示）");
 lines.push("固有名詞辞書: " + ($("dictOn").checked ? "ON" : "OFF") + " ・ 置換 " + fixTotal + " 件");
 lines.push("認識精度: " + (typeof state.accuracy==="number" ? state.accuracySource + " 単語一致率 " + Math.round(state.accuracy*100) + "%（合格ライン 70%）" : "未測定 — 未測定の間は「実用可」と判定しない"));
-lines.push("認識診断: セッション開始 " + state.diagCounts.start + " 回 ・ 終了 " + state.diagCounts.end + " 回 ・ エラー " + state.diagCounts.error + " 件 ・ 確定結果 " + state.diagCounts.result + " 件" + (state.lastError ? " ・ 最終エラー " + state.lastError.detail + "（" + fmtTime(state.lastError.time) + "）" : " ・ エラー記録なし"));
+lines.push("認識診断: セッション開始 " + state.diagCounts.start + " 回 ・ 終了 " + state.diagCounts.end + " 回 ・ エラー " + state.diagCounts.error + " 件 ・ 確定結果 " + state.diagCounts.result + " 件" + (state.lastSessionMs != null ? " ・ 直近セッション " + state.lastSessionMs + " ms" : "") + (state.spinHalted ? " ・ ⚠セッション即終了が続いたため自動再開を停止中" : "") + (state.lastError ? " ・ 最終エラー " + state.lastError.detail + "（" + fmtTime(state.lastError.time) + "）" : " ・ エラー記録なし"));
 lines.push("入力ソース: " + $("deviceNow").textContent);
 lines.push("翻訳ベンチ: " + (state.bench.length? benchPassed + " / " + BENCH.length + " 合格": "未実施"));
 lines.push("返事（JA→EN）: " + state.replyEntries.length + " 件");
@@ -1283,7 +1374,7 @@ if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.wr
 else { $("reportPreview").select(); document.execCommand("copy"); done();}
 });
 $("btnDownload").addEventListener("click", function(){
-var data = {version:"0.26", at:new Date().toISOString(), verifyAvgLevel:(state.lastVerify? Math.round(state.lastVerify.avgLevel): null), lowVolumeReference: !!(state.lastVerify && state.lastVerify.low), diagCounts:state.diagCounts, lastError:(state.lastError? {code:state.lastError.detail, time:state.lastError.time.toISOString()}: null), diag:state.diag.map(function(e){return {time:e.time.toISOString(), type:e.type, detail:e.detail};}), entries:state.entries.map(function(e){return {time:e.time.toISOString(), en:e.en, rawEn:e.rawEn, fixes:e.fixes, ja:e.ja, level:e.level, latencyMs:e.latency, latencyProvMs:e.latProv, confidence:e.conf};}), replies:state.replyEntries.map(function(e){return {time:e.time.toISOString(), ja:e.ja, en:e.en};}), bench:state.bench};
+var data = {version:"0.27", at:new Date().toISOString(), verifyAvgLevel:(state.lastVerify? Math.round(state.lastVerify.avgLevel): null), lowVolumeReference: !!(state.lastVerify && state.lastVerify.low), diagCounts:state.diagCounts, spinHalted:state.spinHalted, lastSessionMs:state.lastSessionMs, lastError:(state.lastError? {code:state.lastError.detail, time:state.lastError.time.toISOString()}: null), diag:state.diag.map(function(e){return {time:e.time.toISOString(), type:e.type, detail:e.detail};}), entries:state.entries.map(function(e){return {time:e.time.toISOString(), en:e.en, rawEn:e.rawEn, fixes:e.fixes, ja:e.ja, level:e.level, latencyMs:e.latency, latencyProvMs:e.latProv, confidence:e.conf};}), replies:state.replyEntries.map(function(e){return {time:e.time.toISOString(), ja:e.ja, en:e.en};}), bench:state.bench};
 var blob = new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
 var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="space-interpreter-verify.json"; a.click();
 setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
