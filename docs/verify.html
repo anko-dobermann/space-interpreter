@@ -54,6 +54,9 @@ button{font:inherit;cursor:pointer}
 .subtitle-ja{font-size:clamp(22px,4.5vw,32px);font-weight:700;line-height:1.4}
 .subtitle-ja:empty::before{content:"字幕はここに表示されます";opacity:.45;font-size:18px;font-weight:500}
 .interim{font-size:13px;opacity:.6;min-height:20px}
+.prov-badge{background:#e6b93d;color:#241c04;font-size:11px;font-weight:800;border-radius:999px;padding:2px 10px;letter-spacing:.03em;align-self:flex-start}
+.subtitle-ja.provisional{opacity:.78;text-decoration:underline dotted rgba(230,185,61,.9) 2px;text-underline-offset:6px}
+.log-item .fixline{font-size:12px;color:var(--warn);margin-top:4px;font-weight:600}
 
 /* meter */
 .meter{height:18px;background:var(--meter-bg);border-radius:6px;overflow:hidden;display:flex;gap:2px;padding:2px}
@@ -139,7 +142,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <body>
 <div class="wrap">
 
-<p class="sub" style="margin:0 0 10px">v0.23 — 聞く（EN→JA・検証つき）に加えて、<strong>返事する（JA→EN）</strong>を追加。日本語で話す／書くと英語に訳して大きく表示し、コピーして投稿したり、そのまま読み上げてマイクに流して発言できます。スペースに入ったまま、このページだけで聞く・検証する・返事するまで完結します。</p>
+<p class="sub" style="margin:0 0 10px">v0.24 — 遅延対策として<strong>暫定字幕</strong>を追加しました：途中結果（interim）が約0.9秒安定したら先に翻訳して表示し、確定結果が来たら置き換えます。あわせて<strong>固有名詞の後処理辞書</strong>（NFT・Anko・Nekoara等）を翻訳前に適用します。聞く（EN→JA・検証つき）と返事する（JA→EN）はそのまま使えます。</p>
 
 <!-- status strip -->
 <div class="strip" aria-label="現在の状態">
@@ -147,7 +150,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <div class="stat"><div class="k">音量レベル（現在）</div><div class="v mono"><span id="levelNow">–</span><small> / 100</small></div></div>
 <div class="stat"><div class="k">認識件数</div><div class="v mono"><span id="countRecog">0</span><small> 件</small></div></div>
 <div class="stat"><div class="k">翻訳成功率</div><div class="v mono"><span id="rateTrans">–</span></div></div>
-<div class="stat"><div class="k">平均遅延</div><div class="v mono"><span id="avgLatency">–</span></div></div>
+<div class="stat"><div class="k">平均遅延（暫定／確定）</div><div class="v mono"><span id="avgLatency">–</span><small id="avgLatencyF"></small></div></div>
 </div>
 
 <div class="grid">
@@ -157,6 +160,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <p class="sub">スペースの音声をマイク／入力から取り込み、英語を認識して日本語字幕を出します。</p>
 <div class="subtitle-box">
 <div class="subtitle-en" id="subEn"></div>
+<span class="prov-badge" id="provBadge" style="display:none">暫定字幕 — 確定で置き換わります</span>
 <div class="subtitle-ja" id="subJa"></div>
 <div class="interim mono" id="subInterim"></div>
 </div>
@@ -211,7 +215,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <li><span class="badge" id="chkLevelB">未実施</span><span>音量レベル（平均 25 以上が合格）<span class="detail" id="chkLevelD">v0.21 実測 8/100 → 不合格でした</span></span></li>
 <li><span class="badge" id="chkRecogB">未実施</span><span>音声認識（60秒で 5件以上）<span class="detail" id="chkRecogD">確定した認識の件数で判定します</span></span></li>
 <li><span class="badge" id="chkTransB">未実施</span><span>翻訳（成功率 80% 以上）<span class="detail" id="chkTransD">認識文が日本語に変換できた割合</span></span></li>
-<li><span class="badge" id="chkDelayB">未実施</span><span>遅延（平均 2.5秒以内）<span class="detail" id="chkDelayD">発話の確定から字幕表示まで</span></span></li>
+<li><span class="badge" id="chkDelayB">未実施</span><span>遅延（平均 2.5秒以内）<span class="detail" id="chkDelayD">暫定字幕が出るまでを主指標に判定し、確定までの時間も併記します</span></span></li>
 <li><span class="badge" id="chkAccB">未実施</span><span>認識精度（単語一致率 70% 以上）<span class="detail" id="chkAccD">未測定 — 精度テストかCC照合を実施してください。誤認識のまま件数だけ稼いでも合格にはなりません</span></span></li>
 </ul>
 <div class="verdict" id="verdict" role="status"></div>
@@ -275,6 +279,20 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 </div>
 </section>
 
+<!-- dictionary -->
+<section class="card section" aria-label="固有名詞の後処理辞書">
+<h2>固有名詞の後処理辞書（翻訳前の置換）</h2>
+<p class="sub">英語の認識結果に対して、翻訳前に下の置換を適用します。ベンチと実地の両方で崩れた固有名詞・略語（NFT→「f t」、Anko→「uncle」、Nekoara→「negara」など）を対象に、誤置換のリスクが低いものだけに絞っています。置換が起きると、ログとレポートに「原文 → 置換後」が残ります。</p>
+<label class="switch-row"><input type="checkbox" id="dictOn" checked /><span>辞書を有効にする（暫定字幕・確定字幕の両方に適用）</span></label>
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th style="width:50%">認識されがちな形（英語）</th><th>正しい表記に置換</th></tr></thead>
+<tbody id="dictBody"></tbody>
+</table>
+</div>
+<p class="sub" style="margin:8px 0 0">※「eth」のように音声から脱落した語そのものは辞書では戻せません。聞き取り側（音量・入力経路）の問題として残ります。</p>
+</section>
+
 <!-- bench -->
 <section class="card section" aria-label="翻訳ベンチ">
 <h2>翻訳ベンチ（音声なしで採点できる検証）</h2>
@@ -330,6 +348,7 @@ transOk:0, transTry:0, bench:[],
 stream:null, audioCtx:null, analyser:null, gainNode:null, raf:null,
 recog:null, interimStart:0, lastLevel:0, startedAt:null,
 accuracy:null, accuracySource:"", loop:null, loopResults:[],
+provTimer:null, provLastText:"", provLastChange:0, provDoneText:"", provSeq:0, provShownAt:0, provCount:0,
 replyEntries:[], replyRecog:null, replyListening:false, replyCurrentEn:""
 };
 
@@ -345,22 +364,75 @@ function toast(msg){ var t=$("toast"); t.textContent=msg; t.classList.add("show"
 function fmtTime(d){ return d.toLocaleTimeString("ja-JP",{hour12:false});}
 
 /* ---------- translation ---------- */
-function translate(text){
-var url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) + "&langpair=en|ja";
-return fetch(url).then(function(r){ return r.json();}).then(function(j){
+function parseTranslated(j){
 var t = j && j.responseData && j.responseData.translatedText;
-if(!t) throw new Error("empty");
+// MyMemory returns API errors (e.g. "NO QUERY SPECIFIED...") as a
+// translatedText string together with a non-200 responseStatus.
+// Treat anything but a clean 200 payload as a translation failure so
+// error text is never shown as a subtitle nor counted as a success.
+var status = (j && j.responseStatus != null) ? String(j.responseStatus) : "";
+if(status && status !== "200") throw new Error("api-" + status);
+if(!t || !String(t).trim()) throw new Error("empty");
+var head = String(t).trim().toUpperCase();
+if(head.indexOf("NO QUERY SPECIFIED") === 0 || head.indexOf("INVALID") === 0 || head.indexOf("MYMEMORY WARNING") === 0) throw new Error("api-error-text");
 return t;
-});
+}
+function translate(text){
+if(!text || !String(text).trim()) return Promise.reject(new Error("empty-query"));
+var url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) + "&langpair=en|ja";
+return fetch(url).then(function(r){ return r.json();}).then(parseTranslated);
 }
 function translatePair(text, pair){
+if(!text || !String(text).trim()) return Promise.reject(new Error("empty-query"));
 var url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) + "&langpair=" + pair;
-return fetch(url).then(function(r){ return r.json();}).then(function(j){
-var t = j && j.responseData && j.responseData.translatedText;
-if(!t) throw new Error("empty");
-return t;
-});
+return fetch(url).then(function(r){ return r.json();}).then(parseTranslated);
 }
+
+/* ---------- proper-noun post-processing dictionary (EN, pre-translation) ---------- */
+/* Ordered longest/most-specific first so "n f t" wins over "f t". */
+var DICT = [
+{from:"n f t", to:"NFT"},
+{from:"open sea", to:"OpenSea"},
+{from:"white list", to:"whitelist"},
+{from:"air drop", to:"airdrop"},
+{from:"bit coin", to:"Bitcoin"},
+{from:"neko ara", to:"Nekoara"},
+{from:"etherium", to:"Ethereum"},
+{from:"web 3", to:"Web3"},
+{from:"negara", to:"Nekoara"},
+{from:"uncle", to:"Anko"},
+{from:"e t h", to:"ETH"},
+{from:"b t c", to:"BTC"},
+{from:"u s d t", to:"USDT"},
+{from:"u s d c", to:"USDC"},
+{from:"d a o", to:"DAO"},
+{from:"p f p", to:"PFP"},
+{from:"f t", to:"NFT"}
+];
+function dictRegex(from){
+var esc = from.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s+");
+return new RegExp("\\b" + esc + "\\b","gi");
+}
+function applyDict(text){
+var toggle = $("dictOn");
+if(!toggle || !toggle.checked) return {text:text, fixes:[]};
+var out = text, fixes = [];
+DICT.forEach(function(d){
+var count = 0;
+out = out.replace(dictRegex(d.from), function(){ count++; return d.to; });
+if(count) fixes.push({from:d.from, to:d.to, count:count});
+});
+return {text:out, fixes:fixes};
+}
+(function renderDict(){
+var tb = $("dictBody"); if(!tb) return;
+DICT.forEach(function(d){
+var tr = document.createElement("tr");
+var td1 = document.createElement("td"); td1.textContent = d.from;
+var td2 = document.createElement("td"); td2.textContent = d.to;
+tr.appendChild(td1); tr.appendChild(td2); tb.appendChild(tr);
+});
+})();
 
 /* ---------- level meter ---------- */
 function setMeter(level){
@@ -463,16 +535,56 @@ r.onresult = function(ev){
 for (var i=ev.resultIndex;i<ev.results.length;i++){
 var res = ev.results[i];
 var txt = res[0].transcript.trim();
-if(!res.isFinal){ if(!state.interimStart) state.interimStart = Date.now(); $("subInterim").textContent = txt; continue;}
+if(!res.isFinal){
+if(!state.interimStart) state.interimStart = Date.now();
+$("subInterim").textContent = txt;
+trackInterim(txt);
+continue;
+}
 $("subInterim").textContent = "";
+if(state.provTimer){ clearTimeout(state.provTimer); state.provTimer = null;}
+state.provSeq++;
+if(!txt){ state.interimStart = 0; state.provShownAt = 0; state.provLastText = ""; state.provDoneText = ""; continue;}
 var latency = state.interimStart? (Date.now()-state.interimStart): 1200;
-state.interimStart = 0;
-handleFinal(txt, res[0].confidence || 0, latency);
+var latProv = (state.provShownAt && state.interimStart)? (state.provShownAt - state.interimStart): null;
+state.interimStart = 0; state.provShownAt = 0; state.provLastText = ""; state.provDoneText = "";
+handleFinal(txt, res[0].confidence || 0, latency, latProv);
 }
 };
 r.onerror = function(ev){ if(ev.error==="not-allowed"){ toast("マイク許可が必要です"); setRunning(false);}};
 r.onend = function(){ if(state.running){ try{ r.start();}catch(e){}}};
 return r;
+}
+/* ---------- provisional subtitles (early commit, ~0.9s stable interim) ---------- */
+function trackInterim(txt){
+var norm = txt.replace(/\s+/g," ").trim();
+if(norm === state.provLastText) return;
+state.provLastText = norm;
+state.provLastChange = Date.now();
+if(state.provTimer) clearTimeout(state.provTimer);
+state.provTimer = setTimeout(checkProv, 900);
+}
+function checkProv(){
+state.provTimer = null;
+if(!state.running) return;
+var wait = 900 - (Date.now() - state.provLastChange);
+if(wait > 0){ state.provTimer = setTimeout(checkProv, wait); return; }
+var text = state.provLastText;
+if(!text || text.length < 8) return;
+if(text === state.provDoneText) return;
+state.provDoneText = text;
+var seq = ++state.provSeq;
+var fixed = applyDict(text);
+translate(fixed.text).then(function(ja){
+if(seq !== state.provSeq || !state.interimStart) return;
+$("subEn").textContent = fixed.text;
+var jaEl = $("subJa");
+jaEl.textContent = ja;
+jaEl.classList.add("provisional");
+$("provBadge").style.display = "inline-block";
+if(!state.provShownAt) state.provShownAt = Date.now();
+state.provCount++;
+}).catch(function(){ /* a failed provisional is fine; the final result will follow */ });
 }
 function tokens(t){ return (t||"").toLowerCase().replace(/[^a-z0-9\s]/g," ").split(/\s+/).filter(Boolean); }
 function wordMatch(ref, hyp){
@@ -486,22 +598,28 @@ state.accuracy = score; state.accuracySource = source;
 setBadge("chkAcc", score>=0.7 ? "ok" : "ng", source + "：単語一致率 " + Math.round(score*100) + "%（合格ライン 70%）");
 updateReport();
 }
-function handleFinal(en, conf, latency){
+function handleFinal(en, conf, latency, latProv){
+en = (en || "").trim();
+if(!en) return;
+var applied = applyDict(en);
+var fixedEn = applied.text;
 if(state.loop && state.loop.waiting){
-var sc = wordMatch(state.loop.expected, en);
-state.loopResults.push({expected:state.loop.expected, got:en, score:sc});
+var sc = wordMatch(state.loop.expected, fixedEn);
+state.loopResults.push({expected:state.loop.expected, got:fixedEn, score:sc});
 state.loop.waiting = false;
 renderLoop();
 }
-var entry = {time:new Date(), en:en, ja:"（翻訳中…）", conf:conf, latency:latency, level:Math.round(state.lastLevel)};
+var entry = {time:new Date(), en:fixedEn, rawEn:en, fixes:applied.fixes, ja:"（翻訳中…）", conf:conf, latency:latency, latProv:(typeof latProv==="number"? latProv: null), level:Math.round(state.lastLevel)};
 state.entries.unshift(entry);
 state.transTry++;
-$("subEn").textContent = en;
+$("provBadge").style.display = "none";
+$("subJa").classList.remove("provisional");
+$("subEn").textContent = fixedEn;
 $("subJa").textContent = "…";
 renderStats(); renderLog();
-translate(en).then(function(ja){
+translate(fixedEn).then(function(ja){
 entry.ja = ja; state.transOk++;
-if(state.entries[0]===entry || $("subEn").textContent===en) $("subJa").textContent = ja;
+if(state.entries[0]===entry || $("subEn").textContent===fixedEn) $("subJa").textContent = ja;
 renderStats(); renderLog(); updateReport();
 }).catch(function(){
 entry.ja = "（翻訳できませんでした）";
@@ -514,7 +632,15 @@ $("countRecog").textContent = state.entries.length;
 $("rateTrans").textContent = state.transTry? Math.round(state.transOk/state.transTry*100) + "%": "–";
 if(state.entries.length){
 var sum = state.entries.reduce(function(a,e){return a+e.latency;},0);
+var provs = state.entries.filter(function(e){return e.latProv!=null;});
+if(provs.length){
+var psum = provs.reduce(function(a,e){return a+e.latProv;},0);
+$("avgLatency").textContent = (psum/provs.length/1000).toFixed(1) + " 秒";
+$("avgLatencyF").textContent = " / 確定 " + (sum/state.entries.length/1000).toFixed(1) + " 秒";
+} else {
 $("avgLatency").textContent = (sum/state.entries.length/1000).toFixed(1) + " 秒";
+$("avgLatencyF").textContent = "";
+}
 }
 }
 function renderLog(){
@@ -526,7 +652,12 @@ var d=document.createElement("div"); d.className="log-item";
 d.innerHTML = '<div class="en"></div><div class="ja"></div><div class="meta mono"></div>';
 d.querySelector(".en").textContent = e.en;
 d.querySelector(".ja").textContent = e.ja;
-d.querySelector(".meta").textContent = fmtTime(e.time) + " ・ 音量 " + e.level + " ・ 遅延 " + (e.latency/1000).toFixed(1) + "秒" + (e.conf? " ・ 信頼度 " + Math.round(e.conf*100) + "%": "");
+d.querySelector(".meta").textContent = fmtTime(e.time) + " ・ 音量 " + e.level + " ・ 遅延 確定 " + (e.latency/1000).toFixed(1) + "秒" + (e.latProv!=null? " ・ 暫定 " + (e.latProv/1000).toFixed(1) + "秒": "") + (e.conf? " ・ 信頼度 " + Math.round(e.conf*100) + "%": "");
+if(e.fixes && e.fixes.length){
+var fx = document.createElement("div"); fx.className = "fixline";
+fx.textContent = "辞書置換: " + e.fixes.map(function(x){return "「" + x.from + "」→「" + x.to + "」";}).join("、") + "（原文: " + e.rawEn + "）";
+d.appendChild(fx);
+}
 box.appendChild(d);
 });
 }
@@ -549,6 +680,9 @@ setRunning(true); toast("通訳を開始しました");
 });
 $("btnStop").addEventListener("click", function(){
 setRunning(false);
+if(state.provTimer){ clearTimeout(state.provTimer); state.provTimer = null;}
+$("provBadge").style.display = "none";
+$("subJa").classList.remove("provisional");
 if(state.recog){ try{ state.recog.stop();}catch(e){}}
 stopAudio(); updateReport(); toast("停止しました");
 });
@@ -573,15 +707,18 @@ var avgLevel = state.levelN? state.levelSum/state.levelN: 0;
 var n = state.entries.length;
 var rate = state.transTry? state.transOk/state.transTry: 0;
 var avgLat = n? state.entries.reduce(function(a,e){return a+e.latency;},0)/n: 99999;
+var provEs = state.entries.filter(function(e){return e.latProv!=null;});
+var avgLatProv = provEs.length? provEs.reduce(function(a,e){return a+e.latProv;},0)/provEs.length: null;
+var delayMetric = (avgLatProv!=null)? avgLatProv: avgLat;
 setBadge("chkLevel", avgLevel>=25?"ok":"ng", "平均 " + avgLevel.toFixed(0) + " / ピーク " + Math.round(state.peak) + "（合格ライン 平均25）");
 setBadge("chkRecog", n>=5?"ok":"ng", "確定 " + n + " 件（合格ライン 5件）");
 setBadge("chkTrans", rate>=0.8?"ok":"ng", "成功率 " + Math.round(rate*100) + "%（合格ライン 80%）");
-setBadge("chkDelay", avgLat<=2500?"ok":"ng", "平均 " + (avgLat/1000).toFixed(1) + " 秒（合格ライン 2.5秒）");
+setBadge("chkDelay", delayMetric<=2500?"ok":"ng", "暫定 平均 " + (avgLatProv!=null? (avgLatProv/1000).toFixed(1) + " 秒": "—（暫定字幕なし）") + " ・ 確定 平均 " + (n? (avgLat/1000).toFixed(1) + " 秒": "—") + "（合格ライン 2.5秒・暫定ベースで判定）");
 var fails = [];
 if(avgLevel<25) fails.push("音量の平均が " + avgLevel.toFixed(0) + " と低い — ゲインを上げる／スペースの音量を上げる");
 if(n<5) fails.push("認識が " + n + " 件と少ない — 音声が届いていないか、無音区間が多い");
 if(rate<0.8) fails.push("翻訳成功率が " + Math.round(rate*100) + "% — 通信状態を確認");
-if(avgLat>2500) fails.push("遅延が平均 " + (avgLat/1000).toFixed(1) + " 秒 — 回線と端末負荷を確認");
+if(delayMetric>2500) fails.push("遅延が暫定ベースで平均 " + (delayMetric/1000).toFixed(1) + " 秒（確定までは平均 " + (avgLat/1000).toFixed(1) + " 秒） — 回線と端末負荷を確認");
 var accMeasured = (typeof state.accuracy === "number");
 if(accMeasured) setBadge("chkAcc", state.accuracy>=0.7?"ok":"ng", state.accuracySource + "：単語一致率 " + Math.round(state.accuracy*100) + "%（合格ライン 70%）");
 else setBadge("chkAcc", "ng", "未測定 — 精度テストかCC照合を実施してください。未測定では「実用可」になりません");
@@ -851,12 +988,16 @@ var avgLevel = (typeof avgLevelOpt==="number")? avgLevelOpt: (state.levelN? stat
 var n = state.entries.length;
 var rate = state.transTry? Math.round(state.transOk/state.transTry*100): null;
 var avgLat = n? (state.entries.reduce(function(a,e){return a+e.latency;},0)/n/1000).toFixed(1): "–";
+var provEs2 = state.entries.filter(function(e){return e.latProv!=null;});
+var avgLatProv = provEs2.length? (provEs2.reduce(function(a,e){return a+e.latProv;},0)/provEs2.length/1000).toFixed(1): "–";
+var fixTotal = state.entries.reduce(function(a,e){ return a + (e.fixes? e.fixes.reduce(function(x,f){return x+f.count;},0): 0); },0);
 var benchPassed = state.bench.filter(function(r){return r&&r.pass;}).length;
 var lines = [];
-lines.push("スペース通訳 検証レポート v0.23");
+lines.push("スペース通訳 検証レポート v0.24");
 lines.push("日時: " + new Date().toLocaleString("ja-JP"));
 lines.push("音量: 平均 " + avgLevel.toFixed(0) + " / 100 ・ ピーク " + Math.round(state.peak) + "（合格ライン 平均25 / v0.21実測は平均8で不合格）");
-lines.push("認識: " + n + " 件 ・ 翻訳成功率 " + (rate===null ? "–（未測定）" : rate + "%") + " ・ 平均遅延 " + avgLat + " 秒");
+lines.push("認識: " + n + " 件 ・ 翻訳成功率 " + (rate===null ? "–（未測定）" : rate + "%") + " ・ 平均遅延 暫定 " + avgLatProv + " 秒 / 確定 " + avgLat + " 秒（暫定字幕 " + state.provCount + " 回表示）");
+lines.push("固有名詞辞書: " + ($("dictOn").checked ? "ON" : "OFF") + " ・ 置換 " + fixTotal + " 件");
 lines.push("認識精度: " + (typeof state.accuracy==="number" ? state.accuracySource + " 単語一致率 " + Math.round(state.accuracy*100) + "%（合格ライン 70%）" : "未測定 — 未測定の間は「実用可」と判定しない"));
 lines.push("入力ソース: " + $("deviceNow").textContent);
 lines.push("翻訳ベンチ: " + (state.bench.length? benchPassed + " / " + BENCH.length + " 合格": "未実施"));
@@ -865,7 +1006,7 @@ state.replyEntries.slice(0,5).forEach(function(e){ lines.push(" 返事 JA: " + (
 if(failsOpt){ lines.push("判定: " + (failsOpt.length===0? "実用可": failsOpt.length<=2 && n>=2? "条件付き実用可": "実用不可")); failsOpt.forEach(function(f){ lines.push(" - 要改善: " + f);});}
 lines.push("");
 lines.push("--- 認識ログ（新しい順・最大10件）---");
-state.entries.slice(0,10).forEach(function(e){ lines.push("[" + fmtTime(e.time) + "] EN: " + e.en); lines.push(" JA: " + e.ja);});
+state.entries.slice(0,10).forEach(function(e){ lines.push("[" + fmtTime(e.time) + "] EN: " + e.en); if(e.fixes && e.fixes.length) lines.push(" 置換: " + e.fixes.map(function(f){return "「" + f.from + "」→「" + f.to + "」";}).join("、") + "（原文: " + e.rawEn + "）"); lines.push(" JA: " + e.ja);});
 if(!n) lines.push("（ログなし）");
 return lines.join("\n");
 }
@@ -878,7 +1019,7 @@ if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.wr
 else { $("reportPreview").select(); document.execCommand("copy"); done();}
 });
 $("btnDownload").addEventListener("click", function(){
-var data = {version:"0.23", at:new Date().toISOString(), entries:state.entries.map(function(e){return {time:e.time.toISOString(), en:e.en, ja:e.ja, level:e.level, latencyMs:e.latency, confidence:e.conf};}), replies:state.replyEntries.map(function(e){return {time:e.time.toISOString(), ja:e.ja, en:e.en};}), bench:state.bench};
+var data = {version:"0.24", at:new Date().toISOString(), entries:state.entries.map(function(e){return {time:e.time.toISOString(), en:e.en, rawEn:e.rawEn, fixes:e.fixes, ja:e.ja, level:e.level, latencyMs:e.latency, latencyProvMs:e.latProv, confidence:e.conf};}), replies:state.replyEntries.map(function(e){return {time:e.time.toISOString(), ja:e.ja, en:e.en};}), bench:state.bench};
 var blob = new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
 var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="space-interpreter-verify.json"; a.click();
 setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
