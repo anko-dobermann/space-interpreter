@@ -153,7 +153,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <body>
 <div class="wrap">
 
-<p class="sub" style="margin:0 0 10px">v0.27 — v0.26の実スペース再検証で判明した「認識セッションが1秒未満で終了→即再開を繰り返す空回り（開始633回・終了814回・確定結果0件）」への対策版です。<strong>①空回りの停止と可視化</strong>：1秒未満で終わるセッションが5回続いたら自動再開を止め、診断欄に「認識セッションが即終了しています」と明示します。再開間隔も段階的に空けます（250ms→最大5秒）。各セッションの継続時間（ms）を診断に記録し、開始・終了カウンタはセッション単位で数え直して一致させました。<strong>②セルフチェックの修正</strong>：セッションを張り直し続ける暴走をやめ、1回だけセッションを張って結果を待つ形にしました。結果が返る前に終わったら、その継続時間と理由で不合格を表示します。<strong>③検証前の事前チェック</strong>：60秒検証の開始前にテスト音声を流し、「入力音量が実際に動くこと」と「認識が1件でも返ること」を確認します。どちらかが欠けたら検証を始めず、理由（音が届いていない／認識が返らない）を画面に表示して止めます。<strong>④開始ボタンの即時反映</strong>：空回りを止めたうえで、開始ボタンと状態表示はクリックした瞬間に切り替わります。検証一式・返事（JA→EN）・固有名詞辞書・翻訳ベンチ・レポート・暫定字幕0.5秒・音量不足の参考値注記・診断表示はそのまま使えます。</p>
+<p class="sub" style="margin:0 0 10px">v0.28 — v0.27の実スペース再検証で判明した「『通訳を開始』を押しても『開始中…』のまま30秒以上進まず、音声認識セッションが一度も始まらない（診断は開始0回・終了0回・エラー0件）」への対策版です。<strong>①開始処理の段階表示とタイムアウト</strong>：開始の各段階（マイク取得→認識開始→デバイス列挙）を診断欄に時刻付きで記録します。各段階が制限時間（マイク取得8秒・認識開始6秒・列挙5秒）以内に応答しなければ、その段階名と理由を表示して開始を失敗として終えます。「開始中…」のまま止まり続けることはありません。<strong>②デバイス指定で止まらない開始</strong>：マイクはまず既定デバイス（デバイス指定なし）で取得し、開始が完了してから、選択中の入力デバイスへの切替とデバイス列挙を行います。特定デバイスの取得待ちや列挙で開始全体が止まることはありません（切替に失敗した場合は既定デバイスのまま継続し、診断に残します）。<strong>③失敗時の復帰</strong>：開始が失敗したら、ボタンと状態表示を開始前の状態に戻し、そのまま再試行できます。v0.27までの対策（空回りの停止と可視化・セルフチェック・検証前の事前チェック・検証一式・返事（JA→EN）・固有名詞辞書・翻訳ベンチ・レポート・暫定字幕0.5秒・音量不足の参考値注記・診断表示）はそのまま使えます。</p>
 
 <!-- status strip -->
 <div class="strip" aria-label="現在の状態">
@@ -222,7 +222,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <p class="sub mono" style="margin:0 0 2px" id="diagCounts">開始 0 回 ・ 終了 0 回 ・ エラー 0 件 ・ 確定結果 0 件</p>
 <p class="sub" style="margin:0 0 6px" id="diagLastError">エラーはまだ記録されていません</p>
 <div class="diag-list" id="diagList"><div class="empty">まだ診断イベントがありません。「通訳を開始」か「認識セルフチェック」を実行すると、開始・終了・エラーがここに記録されます。</div></div>
-<p class="sub" style="margin:8px 0 0">見方：<strong>network</strong> が繰り返し出る＝Chromeの認識サーバーに届いていない（回線／VPN／プロキシ）。<strong>not-allowed</strong>＝マイク許可の問題。<strong>audio-capture</strong>＝マイクが取れていない。<strong>no-speech</strong>＝無音で自動再開するだけ（故障ではない）。開始→終了を短時間に繰り返す場合は、直前のエラーを確認してください。各セッションの継続時間（ms）も記録されます。1秒未満の終了が5回続くと「認識セッションが即終了しています」と表示して自動再開を止めます（再開間隔も段階的に空けます）。この診断はレポートにも含まれます。</p>
+<p class="sub" style="margin:8px 0 0">見方：<strong>network</strong> が繰り返し出る＝Chromeの認識サーバーに届いていない（回線／VPN／プロキシ）。<strong>not-allowed</strong>＝マイク許可の問題。<strong>audio-capture</strong>＝マイクが取れていない。<strong>no-speech</strong>＝無音で自動再開するだけ（故障ではない）。開始→終了を短時間に繰り返す場合は、直前のエラーを確認してください。各セッションの継続時間（ms）も記録されます。1秒未満の終了が5回続くと「認識セッションが即終了しています」と表示して自動再開を止めます（再開間隔も段階的に空けます）。開始時は「段階」タグで各段階（マイク取得→認識開始→デバイス列挙／切替）の開始・完了・所要時間を記録し、段階が制限時間（マイク取得8秒・認識開始6秒・列挙5秒）を超えた場合は、その段階名で開始失敗として記録されます。この診断はレポートにも含まれます。</p>
 </div>
 </section>
 
@@ -387,7 +387,8 @@ replyEntries:[], replyRecog:null, replyListening:false, replyCurrentEn:"",
 lastResultAt:0, lastSpeechLevelAt:0,
 diag:[], diagCounts:{start:0, end:0, error:0, result:0}, lastError:null, selfCheckActive:false,
 autoDb:0, speechAvg:0, agcLast:0, lastSpeechAt:0, verifyLowVolume:false, lastVerify:null,
-shortStreak:0, spinHalted:false, lastSessionMs:null, resultSeq:0, prechecking:false
+shortStreak:0, spinHalted:false, lastSessionMs:null, resultSeq:0, prechecking:false,
+starting:false, micSeq:0, recogStartResolve:null, recogStartReject:null
 };
 
 var BENCH = [
@@ -503,25 +504,41 @@ if(idx===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
 ctx.strokeStyle = "#0e9f87"; ctx.lineWidth = 2; ctx.stroke();
 }
 
-function startAudio(){
-if(!navigator.mediaDevices ||!navigator.mediaDevices.getUserMedia) return Promise.reject(new Error("no-mic-api"));
-var devId = $("deviceSel").value;
+/* ---------- start pipeline helpers (staged, each stage with a timeout) ---------- */
+function stageTimeout(p, ms, stage){
+return new Promise(function(res, rej){
+var done = false;
+var to = setTimeout(function(){ if(done) return; done = true; rej(new Error("timeout:" + stage)); }, ms);
+Promise.resolve(p).then(function(v){ if(done) return; done = true; clearTimeout(to); res(v); }, function(e){ if(done) return; done = true; clearTimeout(to); rej(e); });
+});
+}
+function acquireStream(devId){
+if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error("no-mic-api"));
+var seq = ++state.micSeq;
 var constraints = {audio:{echoCancellation:true, noiseSuppression:true}};
 if(devId) constraints.audio.deviceId = {exact:devId};
-return navigator.mediaDevices.getUserMedia(constraints)
-.then(function(stream){
-state.stream = stream;
-var track = stream.getAudioTracks()[0];
-$("deviceNow").textContent = track ? (track.label || "入力デバイス") : "入力デバイス";
-if(navigator.mediaDevices.enumerateDevices){
-navigator.mediaDevices.enumerateDevices().then(function(devs){
+return navigator.mediaDevices.getUserMedia(constraints).then(function(stream){
+if(seq !== state.micSeq){ stream.getTracks().forEach(function(t){ t.stop(); }); throw new Error("superseded"); }
+return stream;
+});
+}
+function enumerateInputDevices(){
+if(!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return Promise.resolve(0);
+return navigator.mediaDevices.enumerateDevices().then(function(devs){
 var sel = $("deviceSel"); var cur = sel.value; sel.innerHTML = '<option value="">既定のマイク／入力</option>';
-devs.filter(function(d){return d.kind==="audioinput";}).forEach(function(d){
+var inputs = devs.filter(function(d){return d.kind==="audioinput";});
+inputs.forEach(function(d){
 var o=document.createElement("option"); o.value=d.deviceId; o.textContent=d.label||"マイク入力"; sel.appendChild(o);
 });
 if(cur) sel.value = cur;
-}).catch(function(){});
+return inputs.length;
+});
 }
+function setupAudioGraph(stream){
+if(state.raf){ cancelAnimationFrame(state.raf); state.raf = null; }
+state.stream = stream;
+var track = stream.getAudioTracks()[0];
+$("deviceNow").textContent = track ? (track.label || "入力デバイス") : "入力デバイス";
 if(state.audioCtx){ try{ state.audioCtx.close(); }catch(e){} state.audioCtx = null; }
 var AC = window.AudioContext || window.webkitAudioContext;
 state.audioCtx = new AC();
@@ -560,9 +577,19 @@ state.raf = requestAnimationFrame(loop);
 loop();
 setBadge("chkMic","ok","取得できています");
 return true;
-}).catch(function(e){ setBadge("chkMic","ng","許可が必要です: " + e.message); throw e;});
+}
+function startAudioWith(devId){
+return acquireStream(devId).then(function(stream){ return setupAudioGraph(stream); })
+.catch(function(e){ if(!e || e.message !== "superseded") setBadge("chkMic","ng","取得できませんでした: " + (e && e.message ? e.message : e)); throw e; });
+}
+function switchInputDevice(devId){
+return acquireStream(devId).then(function(stream){
+if(state.stream){ state.stream.getTracks().forEach(function(t){ t.stop(); }); }
+return setupAudioGraph(stream);
+});
 }
 function stopAudio(){
+state.micSeq++;
 if(state.raf) cancelAnimationFrame(state.raf);
 if(state.stream){ state.stream.getTracks().forEach(function(t){t.stop();}); state.stream=null;}
 if(state.audioCtx){ state.audioCtx.close(); state.audioCtx=null;}
@@ -591,7 +618,7 @@ case "language-not-supported": return "このブラウザでは英語（en-US）
 default: return "";
 }
 }
-var DIAG_LABELS = {start:"開始", end:"終了", error:"エラー", result:"結果", nomatch:"候補なし", selfcheck:"検証", halt:"自動停止"};
+var DIAG_LABELS = {start:"開始", end:"終了", error:"エラー", result:"結果", nomatch:"候補なし", selfcheck:"検証", halt:"自動停止", stage:"段階"};
 function logDiag(type, detail){
 var e = {time:new Date(), type:type, detail:detail || ""};
 state.diag.unshift(e);
@@ -635,6 +662,7 @@ function updateDiagStatus(){
 var el = $("diagStatus"); if(!el) return;
 el.classList.remove("warn");
 if(state.selfCheckActive){ el.textContent = "セルフチェック実施中…"; return; }
+if(state.starting){ el.textContent = "開始処理中…（各段階の開始・完了・失敗は下のイベント履歴に時刻付きで記録されます）"; return; }
 if(!state.running){ el.textContent = "待機中 — 認識は動いていません"; return; }
 if(state.spinHalted){
 el.classList.add("warn");
@@ -658,7 +686,7 @@ var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if(!SR) return null;
 var r = new SR();
 r.lang = "en-US"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
-r.onstart = function(){ r._t0 = Date.now(); r._counted = true; logDiag("start", "音声認識セッション開始"); };
+r.onstart = function(){ r._t0 = Date.now(); r._counted = true; logDiag("start", "音声認識セッション開始"); if(state.recogStartResolve){ var f = state.recogStartResolve; state.recogStartResolve = null; state.recogStartReject = null; f(true); } };
 r.onresult = function(ev){
 state.lastResultAt = Date.now();
 state.resultSeq++;
@@ -686,6 +714,7 @@ handleFinal(txt, res[0].confidence || 0, latency, latProv);
 r.onerror = function(ev){
 var code = ev.error || "unknown";
 logDiag("error", code);
+if(state.recogStartReject){ var rj = state.recogStartReject; state.recogStartResolve = null; state.recogStartReject = null; rj(new Error("recognition-error:" + code)); }
 if(code==="not-allowed" || code==="audio-capture" || code==="service-not-allowed"){
 toast("マイク／認識が使えません（" + code + "）— 停止しました。診断欄に記録しました");
 fullStop();
@@ -696,6 +725,7 @@ r.onend = function(){
 var dur = (r._t0 != null)? Date.now() - r._t0: null;
 r._t0 = null;
 if(r._counted){ r._counted = false; state.lastSessionMs = dur; logDiag("end", "音声認識セッション終了（継続時間 " + (dur != null ? dur + " ms" : "不明") + "）"); }
+if(state.recogStartReject){ var rj2 = state.recogStartReject; state.recogStartResolve = null; state.recogStartReject = null; rj2(new Error("セッションが開始イベントの前に終了しました（継続時間 " + (dur != null ? dur + " ms" : "不明") + "）")); }
 if(!state.running || state.recog !== r) return;
 // 空回り対策：1秒未満で終わるセッションが続いたら、再開間隔を段階的に空け、5回連続で自動再開を止める
 if(dur != null && dur < 1000){ state.shortStreak++; } else { state.shortStreak = 0; }
@@ -729,8 +759,14 @@ var r = makeRecog();
 if(!r) return false;
 state.recog = r;
 state.lastResultAt = Date.now();
-try{ r.start(); }catch(e){ logDiag("error", "start-failed: " + (e && e.message ? e.message : e)); }
+try{ r.start(); }catch(e){ logDiag("error", "start-failed: " + (e && e.message ? e.message : e)); return false; }
 return true;
+}
+function startRecognitionAsync(){
+return new Promise(function(res, rej){
+if(!startRecognition()){ rej(new Error("音声認識を開始できませんでした（start() が例外を返しました）")); return; }
+state.recogStartResolve = res; state.recogStartReject = rej;
+});
 }
 function fullStop(){
 setRunning(false);
@@ -857,21 +893,74 @@ $("statusText").textContent = on? "通訳中": (state.verifying? "検証中": "�
 if(on &&!state.startedAt) state.startedAt = new Date();
 }
 
+/* 開始完了後の段階3：デバイス列挙と、選択中デバイスへの切替。
+   どちらも開始を止めない（失敗しても既定デバイスのまま継続し、診断に残す） */
+function postStartDeviceSetup(){
+var wanted = $("deviceSel").value;
+logDiag("stage", "開始処理 段階3/3：入力デバイス列挙（開始完了後に実施 — ここで止まっても開始は継続します）");
+stageTimeout(enumerateInputDevices(), 5000, "デバイス列挙").then(function(n){
+logDiag("stage", "開始処理 段階3/3 完了：入力デバイス " + n + " 件を列挙しました");
+}).catch(function(e){
+logDiag("stage", "デバイス列挙が完了しませんでした（開始は継続します）: " + ((e && e.message) || e));
+});
+if(!wanted) return;
+logDiag("stage", "選択中の入力デバイスへ切り替えます（失敗しても既定デバイスで継続します）");
+stageTimeout(switchInputDevice(wanted), 8000, "デバイス切替").then(function(){
+logDiag("stage", "入力デバイスを切り替えました: " + $("deviceNow").textContent);
+toast("入力デバイスを切り替えました：" + $("deviceNow").textContent);
+}).catch(function(e){
+logDiag("stage", "デバイス切替に失敗したため、既定デバイスのまま継続します: " + ((e && e.message) || e));
+toast("選択中のデバイスへ切り替えられなかったため、既定デバイスで継続します");
+});
+}
 $("btnStart").addEventListener("click", function(){
+if(state.starting) return;
 var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if(!SR){ toast("このブラウザは音声認識に未対応です（Chrome推奨）。翻訳ベンチは使えます"); return;}
-// クリックした瞬間にボタンと状態表示へ反映する（マイク取得の完了を待たない）
+state.starting = true;
+// クリックした瞬間にボタンと状態表示へ反映する（各段階の完了を待たない）
 $("btnStart").disabled = true;
+$("btnStop").disabled = true;
+$("statusDot").className = "dot verify";
 $("statusText").textContent = "開始中…";
-// 停止→開始：前回の認識・マイクを破棄してから、単純な方式で作り直す
+// 停止→開始：前回の認識・マイクを破棄してから作り直す
 stopRecognition();
 stopAudio();
 state.autoDb = 0; state.speechAvg = 0;
-startAudio().then(function(){
+var t0 = Date.now();
+var curStage = "マイク取得";
+function failStart(stage, reason){
+state.starting = false;
+logDiag("error", "開始失敗（段階：" + stage + "）: " + reason);
+toast("開始できませんでした（" + stage + "）— " + reason);
+stopRecognition();
+stopAudio();
+setRunning(false);
+updateDiagStatus();
+}
+// 段階1：マイク取得はまず既定デバイス（デバイス指定なし）で行う — 特定デバイスの取得待ちで開始全体が止まらないようにする
+logDiag("stage", "開始処理 段階1/3：マイク取得（既定デバイス — デバイス指定なしで取得します）");
+stageTimeout(startAudioWith(null), 8000, "マイク取得").then(function(){
+logDiag("stage", "開始処理 段階1/3 完了：マイク取得（" + (Date.now()-t0) + " ms）");
 setRunning(true);
-startRecognition();
+$("statusText").textContent = "開始中…";
+// 段階2：認識開始 — 開始イベント（onstart）が返るまでを完了とする
+curStage = "認識開始";
+logDiag("stage", "開始処理 段階2/3：音声認識セッション開始（開始イベントを待ちます）");
+return stageTimeout(startRecognitionAsync(), 6000, "認識開始");
+}).then(function(){
+logDiag("stage", "開始処理 段階2/3 完了：認識セッション開始（累計 " + (Date.now()-t0) + " ms）");
+state.starting = false;
+$("statusText").textContent = "通訳中";
 toast("通訳を開始しました");
-}).catch(function(){ setRunning(false); toast("マイクを取得できませんでした");});
+postStartDeviceSetup();
+}).catch(function(e){
+var msg = (e && e.message) ? e.message : String(e);
+if(e && e.name && msg.indexOf(e.name) !== 0) msg = e.name + " — " + msg;
+if(msg.indexOf("timeout:") === 0) failStart(msg.slice(8), "制限時間内に応答がありませんでした（タイムアウト）。「開始中…」のままにはせず、開始を失敗として終了しました");
+else if(msg.indexOf("recognition-error:") === 0){ var code = msg.slice(18); failStart(curStage, "認識エラー " + code + (errorHint(code) ? " — " + errorHint(code) : "")); }
+else failStart(curStage, msg);
+});
 });
 $("btnStop").addEventListener("click", function(){
 fullStop();
@@ -1341,7 +1430,7 @@ var avgLatProv = provEs2.length? (provEs2.reduce(function(a,e){return a+e.latPro
 var fixTotal = state.entries.reduce(function(a,e){ return a + (e.fixes? e.fixes.reduce(function(x,f){return x+f.count;},0): 0); },0);
 var benchPassed = state.bench.filter(function(r){return r&&r.pass;}).length;
 var lines = [];
-lines.push("スペース通訳 検証レポート v0.27");
+lines.push("スペース通訳 検証レポート v0.28");
 lines.push("日時: " + new Date().toLocaleString("ja-JP"));
 lines.push("音量: 平均 " + avgLevel.toFixed(0) + " / 100 ・ ピーク " + Math.round(state.peak) + "（合格ライン 平均25 / v0.21実測は平均8で不合格）");
 if(state.lastVerify && state.lastVerify.low) lines.push("※注意: 直近の検証は平均音量 " + state.lastVerify.avgLevel.toFixed(0) + " が合格ライン（25）未満でした。この回の精度・遅延・件数は「音量不足の条件下の参考値」であり、実力より悪く／良く見える可能性があります。");
@@ -1374,7 +1463,7 @@ if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.wr
 else { $("reportPreview").select(); document.execCommand("copy"); done();}
 });
 $("btnDownload").addEventListener("click", function(){
-var data = {version:"0.27", at:new Date().toISOString(), verifyAvgLevel:(state.lastVerify? Math.round(state.lastVerify.avgLevel): null), lowVolumeReference: !!(state.lastVerify && state.lastVerify.low), diagCounts:state.diagCounts, spinHalted:state.spinHalted, lastSessionMs:state.lastSessionMs, lastError:(state.lastError? {code:state.lastError.detail, time:state.lastError.time.toISOString()}: null), diag:state.diag.map(function(e){return {time:e.time.toISOString(), type:e.type, detail:e.detail};}), entries:state.entries.map(function(e){return {time:e.time.toISOString(), en:e.en, rawEn:e.rawEn, fixes:e.fixes, ja:e.ja, level:e.level, latencyMs:e.latency, latencyProvMs:e.latProv, confidence:e.conf};}), replies:state.replyEntries.map(function(e){return {time:e.time.toISOString(), ja:e.ja, en:e.en};}), bench:state.bench};
+var data = {version:"0.28", at:new Date().toISOString(), verifyAvgLevel:(state.lastVerify? Math.round(state.lastVerify.avgLevel): null), lowVolumeReference: !!(state.lastVerify && state.lastVerify.low), diagCounts:state.diagCounts, spinHalted:state.spinHalted, lastSessionMs:state.lastSessionMs, lastError:(state.lastError? {code:state.lastError.detail, time:state.lastError.time.toISOString()}: null), diag:state.diag.map(function(e){return {time:e.time.toISOString(), type:e.type, detail:e.detail};}), entries:state.entries.map(function(e){return {time:e.time.toISOString(), en:e.en, rawEn:e.rawEn, fixes:e.fixes, ja:e.ja, level:e.level, latencyMs:e.latency, latencyProvMs:e.latProv, confidence:e.conf};}), replies:state.replyEntries.map(function(e){return {time:e.time.toISOString(), ja:e.ja, en:e.en};}), bench:state.bench};
 var blob = new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
 var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="space-interpreter-verify.json"; a.click();
 setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
