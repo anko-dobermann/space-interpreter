@@ -116,6 +116,21 @@ th{color:var(--muted);font-size:12px;font-weight:600}
 .steps li{display:flex;gap:10px}
 .steps li::before{counter-increment:st;content:counter(st);flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;margin-top:1px}
 textarea#reportPreview{width:100%;min-height:120px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--ink);padding:10px;font-size:12px}
+
+/* reply (JA -> EN) */
+.reply-box{background:var(--ink);color:var(--bg);border-radius:8px;padding:18px;min-height:120px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;margin-top:12px}
+@media (prefers-color-scheme: dark){.reply-box{background:#050707;color:#f2f5f3}}
+.reply-box .src{font-size:13px;opacity:.65;line-height:1.5}
+.reply-en{font-size:clamp(20px,4vw,30px);font-weight:700;line-height:1.4}
+.reply-en:empty::before{content:"Your English reply will appear here";opacity:.45;font-size:17px;font-weight:500}
+textarea.reply-input{width:100%;min-height:84px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:10px;font:inherit;font-size:15px}
+.phrase-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+@media (max-width:640px){.phrase-grid{grid-template-columns:1fr}}
+.phrase-btn{text-align:left;border:1px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:8px;padding:10px 12px;min-height:44px}
+.phrase-btn:active{border-color:var(--accent)}
+.phrase-btn .en{display:block;font-weight:700;font-size:14px;line-height:1.35}
+.phrase-btn .ja{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.btn.recording{background:var(--bad);border-color:var(--bad);color:#fff}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:20px;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:opacity.25s;z-index:50;max-width:92vw;text-align:center}
 .toast.show{opacity:1}
 footer{margin-top:22px;color:var(--muted);font-size:12px}
@@ -124,7 +139,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <body>
 <div class="wrap">
 
-<p class="sub" style="margin:0 0 10px">v0.22 — v0.21の課題（入力レベル 8/100 で認識が崩れる／ログを外から読めない）を解消する検証版。スペースに入ったまま、このページだけで「動くか」ではなく「実用できるか」まで自動で判定できます。</p>
+<p class="sub" style="margin:0 0 10px">v0.23 — 聞く（EN→JA・検証つき）に加えて、<strong>返事する（JA→EN）</strong>を追加。日本語で話す／書くと英語に訳して大きく表示し、コピーして投稿したり、そのまま読み上げてマイクに流して発言できます。スペースに入ったまま、このページだけで聞く・検証する・返事するまで完結します。</p>
 
 <!-- status strip -->
 <div class="strip" aria-label="現在の状態">
@@ -203,6 +218,43 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 </section>
 </div>
 
+<!-- reply -->
+<section class="card section" aria-label="返事する">
+<h2>返事する（JA → EN）— 聞くだけでなく、返す</h2>
+<p class="sub">日本語で話すか書くと、英語に翻訳して大きく表示します。使い方は2通り：<strong>①コピーしてスペース／Xに投稿する</strong>、<strong>②「読み上げ」で英語音声をマイク入力に流してそのまま発言する</strong>。テキスト入力と定型フレーズは聞く側（EN→JA）の動作中でも使えますが、音声認識はブラウザ側で同時に1つまでなので、返事マイクを使うときは聞く側を一度「停止」してください。</p>
+
+<div class="field" style="margin-top:6px">
+<label for="replyInput"><span>返事したい内容（日本語）</span></label>
+<textarea class="reply-input" id="replyInput" placeholder="例：ありがとうございます。とても勉強になりました。もう一度ゆっくり説明してもらえますか？"></textarea>
+<div class="interim mono" id="replyInterim" style="color:var(--muted)"></div>
+</div>
+<div class="controls">
+<button class="btn primary" id="btnReplyMic">🎤 日本語で話す</button>
+<button class="btn primary" id="btnReplyTranslate">英語に翻訳する</button>
+<button class="btn" id="btnReplyClearInput">入力を消す</button>
+</div>
+
+<div class="reply-box" aria-label="英語の返事">
+<div class="src" id="replySrc"></div>
+<div class="reply-en" id="replyEn"></div>
+</div>
+<div class="controls">
+<button class="btn primary" id="btnReplyCopy" disabled>英語をコピー</button>
+<button class="btn" id="btnReplySpeak" disabled>🔊 読み上げ（英語音声）</button>
+<button class="btn" id="btnReplyStopSpeak" disabled>読み上げ停止</button>
+</div>
+<p class="sub" style="margin:8px 0 0">読み上げで発言する場合：PCではスピーカーで鳴らしてマイクで拾うより、再生出力先を VB-CABLE（CABLE Input）に向け、スペース側のマイク入力を CABLE Output にすると明瞭です。スマホでは、読み上げを別端末で再生してマイクで拾う形になります。投稿するだけなら「英語をコピー」で十分です。</p>
+
+<h3 style="font-size:14px;margin:16px 0 4px">定型フレーズ（タップで即・英語表示 — 翻訳を待たずに返せる）</h3>
+<p class="sub" style="margin:0">挨拶・相づち・お礼など、スペースでよく使う返事です。タップするとそのまま下の英語表示に入り、コピー／読み上げがすぐ使えます。</p>
+<div class="phrase-grid" id="phraseGrid"></div>
+
+<h3 style="font-size:14px;margin:16px 0 4px">返事の履歴</h3>
+<div class="log-list" id="replyLog">
+<div class="empty">まだ返事がありません。日本語を翻訳するか、定型フレーズをタップするとここに残ります。</div>
+</div>
+</section>
+
 <!-- accuracy -->
 <section class="card section" aria-label="認識精度の検証">
 <h2>認識精度の検証（誤認識を「合格」にしない）</h2>
@@ -277,7 +329,8 @@ entries:[], levels:[], levelSum:0, levelN:0, peak:0, lowSince:0,
 transOk:0, transTry:0, bench:[],
 stream:null, audioCtx:null, analyser:null, gainNode:null, raf:null,
 recog:null, interimStart:0, lastLevel:0, startedAt:null,
-accuracy:null, accuracySource:"", loop:null, loopResults:[]
+accuracy:null, accuracySource:"", loop:null, loopResults:[],
+replyEntries:[], replyRecog:null, replyListening:false, replyCurrentEn:""
 };
 
 var BENCH = [
@@ -294,6 +347,14 @@ function fmtTime(d){ return d.toLocaleTimeString("ja-JP",{hour12:false});}
 /* ---------- translation ---------- */
 function translate(text){
 var url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) + "&langpair=en|ja";
+return fetch(url).then(function(r){ return r.json();}).then(function(j){
+var t = j && j.responseData && j.responseData.translatedText;
+if(!t) throw new Error("empty");
+return t;
+});
+}
+function translatePair(text, pair){
+var url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) + "&langpair=" + pair;
 return fetch(url).then(function(r){ return r.json();}).then(function(j){
 var t = j && j.responseData && j.responseData.translatedText;
 if(!t) throw new Error("empty");
@@ -623,6 +684,131 @@ setAccuracy(f1, "CC照合");
 toast("CC照合が完了しました");
 });
 
+/* ---------- reply (JA -> EN) ---------- */
+var PHRASES = [
+{en:"Thank you so much for having me!", ja:"呼んでくれてありがとうございます！"},
+{en:"I totally agree with you.", ja:"すごく同意します"},
+{en:"That sounds amazing!", ja:"それはすごいですね！"},
+{en:"Thank you, that was really helpful.", ja:"ありがとう、とても勉強になりました"},
+{en:"Could you say that again, a little more slowly?", ja:"もう一度、ゆっくり言ってもらえますか？"},
+{en:"Sorry, I'm listening through a translator, so my replies may be a bit slow.", ja:"通訳経由で聞いているので、返事が少し遅れるかもしれません"},
+{en:"I have a question, if that's okay.", ja:"質問してもいいですか？"},
+{en:"I'm really happy to be here today.", ja:"今日は参加できてとても嬉しいです"},
+{en:"Please keep going, I'm listening.", ja:"続けてください、聞いています"},
+{en:"Good night everyone, thank you for a great space!", ja:"みなさんおやすみなさい、素敵なスペースをありがとう！"}
+];
+function setReplyEn(en, srcJa){
+state.replyCurrentEn = en || "";
+$("replyEn").textContent = en || "";
+$("replySrc").textContent = srcJa ? "元の日本語：" + srcJa : "";
+$("btnReplyCopy").disabled = !en;
+$("btnReplySpeak").disabled = !en;
+}
+function pushReply(ja, en){
+if(!en) return;
+state.replyEntries.unshift({time:new Date(), ja:ja||"", en:en});
+renderReplyLog(); updateReport();
+}
+function renderReplyLog(){
+var box = $("replyLog");
+if(!state.replyEntries.length){ box.innerHTML = '<div class="empty">まだ返事がありません。日本語を翻訳するか、定型フレーズをタップするとここに残ります。</div>'; return;}
+box.innerHTML = "";
+state.replyEntries.slice(0,20).forEach(function(e){
+var d=document.createElement("div"); d.className="log-item";
+d.innerHTML = '<div class="en"></div><div class="ja"></div><div class="meta mono"></div><div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="copy">英語をコピー</button><button class="btn" data-act="speak">🔊 読み上げ</button></div>';
+d.querySelector(".en").textContent = e.ja || "（定型フレーズ）";
+d.querySelector(".ja").textContent = e.en;
+d.querySelector(".meta").textContent = fmtTime(e.time);
+d.querySelector('[data-act="copy"]').addEventListener("click", function(){ copyText(e.en); });
+d.querySelector('[data-act="speak"]').addEventListener("click", function(){ speakEn(e.en); });
+box.appendChild(d);
+});
+}
+function copyText(text){
+function done(){ toast("英語をコピーしました — そのまま投稿できます");}
+if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done).catch(function(){ toast("コピーできませんでした — 英語表示を長押しでコピーしてください"); }); }
+else { toast("このブラウザでは自動コピー未対応です — 英語表示を長押しでコピーしてください"); }
+}
+function speakEn(text){
+if(!("speechSynthesis" in window)){ toast("このブラウザは読み上げに未対応です"); return; }
+speechSynthesis.cancel();
+var u = new SpeechSynthesisUtterance(text);
+u.lang = "en-US"; u.rate = 0.95;
+var voices = speechSynthesis.getVoices ? speechSynthesis.getVoices() : [];
+for (var i=0;i<voices.length;i++){ if(/^en[-_]/i.test(voices[i].lang)){ u.voice = voices[i]; break; } }
+u.onend = function(){ $("btnReplyStopSpeak").disabled = true; };
+u.onerror = function(){ $("btnReplyStopSpeak").disabled = true; };
+speechSynthesis.speak(u);
+$("btnReplyStopSpeak").disabled = false;
+toast("英語で読み上げ中 — マイク入力に流してください");
+}
+(function renderPhrases(){
+var grid = $("phraseGrid");
+PHRASES.forEach(function(p){
+var b=document.createElement("button"); b.className="phrase-btn"; b.type="button";
+b.innerHTML = '<span class="en"></span><span class="ja"></span>';
+b.querySelector(".en").textContent = p.en;
+b.querySelector(".ja").textContent = p.ja;
+b.addEventListener("click", function(){ setReplyEn(p.en, p.ja); pushReply(p.ja, p.en); toast("フレーズをセットしました — コピー／読み上げできます"); });
+grid.appendChild(b);
+});
+})();
+function doReplyTranslate(){
+var ja = $("replyInput").value.trim();
+if(!ja){ toast("返事したい内容を日本語で入力するか、🎤で話してください"); return; }
+var btn = $("btnReplyTranslate"); btn.disabled = true; btn.textContent = "翻訳中…";
+setReplyEn("…", ja);
+translatePair(ja, "ja|en").then(function(en){
+setReplyEn(en, ja); pushReply(ja, en); toast("英語に翻訳しました");
+}).catch(function(){
+setReplyEn("", ja); toast("翻訳できませんでした — 通信状態を確認して再試行してください");
+}).then(function(){ btn.disabled = false; btn.textContent = "英語に翻訳する"; });
+}
+$("btnReplyTranslate").addEventListener("click", doReplyTranslate);
+$("btnReplyClearInput").addEventListener("click", function(){ $("replyInput").value=""; $("replyInterim").textContent=""; });
+$("btnReplyCopy").addEventListener("click", function(){ if(state.replyCurrentEn) copyText(state.replyCurrentEn); });
+$("btnReplySpeak").addEventListener("click", function(){ if(state.replyCurrentEn) speakEn(state.replyCurrentEn); });
+$("btnReplyStopSpeak").addEventListener("click", function(){ if("speechSynthesis" in window) speechSynthesis.cancel(); $("btnReplyStopSpeak").disabled = true; });
+function makeReplyRecog(){
+var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if(!SR) return null;
+var r = new SR();
+r.lang = "ja-JP"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+r.onresult = function(ev){
+var interim = "", finals = "";
+for (var i=ev.resultIndex;i<ev.results.length;i++){
+var t = ev.results[i][0].transcript;
+if(ev.results[i].isFinal) finals += t; else interim += t;
+}
+$("replyInterim").textContent = interim;
+if(finals){
+var cur = $("replyInput").value;
+$("replyInput").value = (cur && !/[。！？\s]$/.test(cur) ? cur + " " : cur) + finals;
+}
+};
+r.onerror = function(ev){ if(ev.error==="not-allowed"){ toast("マイク許可が必要です"); stopReplyMic(); } };
+r.onend = function(){ if(state.replyListening){ try{ r.start(); }catch(e){} } };
+return r;
+}
+function stopReplyMic(){
+state.replyListening = false;
+var b = $("btnReplyMic"); b.textContent = "🎤 日本語で話す"; b.classList.remove("recording");
+if(state.replyRecog){ try{ state.replyRecog.stop(); }catch(e){} }
+$("replyInterim").textContent = "";
+// 話し終わったら自動で翻訳する
+if($("replyInput").value.trim()) doReplyTranslate();
+}
+$("btnReplyMic").addEventListener("click", function(){
+if(state.replyListening){ stopReplyMic(); return; }
+state.replyRecog = state.replyRecog || makeReplyRecog();
+if(!state.replyRecog){ toast("このブラウザは音声認識に未対応です（Chrome推奨）。入力欄に打って翻訳してください"); return; }
+if(state.running){ toast("聞く側（EN→JA）が動作中です。ブラウザの音声認識は同時に1つまでのため、先に「停止」してから返事マイクを使ってください"); return; }
+try{ state.replyRecog.start(); }catch(e){}
+state.replyListening = true;
+var b = $("btnReplyMic"); b.textContent = "⏹ 話し終えたら押す（自動で翻訳）"; b.classList.add("recording");
+toast("日本語で話してください — 止めると自動で英語に翻訳します");
+});
+
 /* ---------- bench ---------- */
 function renderBench(){
 var tb=$("benchBody"); tb.innerHTML="";
@@ -667,13 +853,15 @@ var rate = state.transTry? Math.round(state.transOk/state.transTry*100): null;
 var avgLat = n? (state.entries.reduce(function(a,e){return a+e.latency;},0)/n/1000).toFixed(1): "–";
 var benchPassed = state.bench.filter(function(r){return r&&r.pass;}).length;
 var lines = [];
-lines.push("スペース通訳 検証レポート v0.22");
+lines.push("スペース通訳 検証レポート v0.23");
 lines.push("日時: " + new Date().toLocaleString("ja-JP"));
 lines.push("音量: 平均 " + avgLevel.toFixed(0) + " / 100 ・ ピーク " + Math.round(state.peak) + "（合格ライン 平均25 / v0.21実測は平均8で不合格）");
 lines.push("認識: " + n + " 件 ・ 翻訳成功率 " + (rate===null ? "–（未測定）" : rate + "%") + " ・ 平均遅延 " + avgLat + " 秒");
 lines.push("認識精度: " + (typeof state.accuracy==="number" ? state.accuracySource + " 単語一致率 " + Math.round(state.accuracy*100) + "%（合格ライン 70%）" : "未測定 — 未測定の間は「実用可」と判定しない"));
 lines.push("入力ソース: " + $("deviceNow").textContent);
 lines.push("翻訳ベンチ: " + (state.bench.length? benchPassed + " / " + BENCH.length + " 合格": "未実施"));
+lines.push("返事（JA→EN）: " + state.replyEntries.length + " 件");
+state.replyEntries.slice(0,5).forEach(function(e){ lines.push(" 返事 JA: " + (e.ja||"（定型フレーズ）")); lines.push(" 返事 EN: " + e.en);});
 if(failsOpt){ lines.push("判定: " + (failsOpt.length===0? "実用可": failsOpt.length<=2 && n>=2? "条件付き実用可": "実用不可")); failsOpt.forEach(function(f){ lines.push(" - 要改善: " + f);});}
 lines.push("");
 lines.push("--- 認識ログ（新しい順・最大10件）---");
@@ -690,13 +878,14 @@ if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.wr
 else { $("reportPreview").select(); document.execCommand("copy"); done();}
 });
 $("btnDownload").addEventListener("click", function(){
-var data = {version:"0.22", at:new Date().toISOString(), entries:state.entries.map(function(e){return {time:e.time.toISOString(), en:e.en, ja:e.ja, level:e.level, latencyMs:e.latency, confidence:e.conf};}), bench:state.bench};
+var data = {version:"0.23", at:new Date().toISOString(), entries:state.entries.map(function(e){return {time:e.time.toISOString(), en:e.en, ja:e.ja, level:e.level, latencyMs:e.latency, confidence:e.conf};}), replies:state.replyEntries.map(function(e){return {time:e.time.toISOString(), ja:e.ja, en:e.en};}), bench:state.bench};
 var blob = new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
 var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="space-interpreter-verify.json"; a.click();
 setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
 });
 $("btnClear").addEventListener("click", function(){
 state.entries=[]; state.transOk=0; state.transTry=0; state.levelSum=0; state.levelN=0; state.peak=0;
+state.replyEntries=[]; renderReplyLog();
 $("subEn").textContent=""; $("subJa").textContent=""; renderStats(); renderLog(); updateReport(); toast("ログを消去しました");
 });
 
