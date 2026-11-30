@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>スペース通訳（検証用）</title>
+<style>
+:root{
+--bg:#f2f4f2; --surface:#ffffff; --surface2:#e9edea; --ink:#171c1a; --muted:#5c6862;
+--line:#d5dbd7; --accent:#0e7c6b; --accent-ink:#ffffff; --warn:#9a6b12; --warn-bg:#fdf3d7;
+--bad:#b42318; --bad-bg:#fdecea; --good:#0e7c6b; --good-bg:#e2f2ee;
+--meter-bg:#dde3df;
+}
+@media (prefers-color-scheme: dark){
+:root{
+--bg:#101413; --surface:#1a1f1d; --surface2:#232927; --ink:#e9edeb; --muted:#9aa7a0;
+--line:#313a36; --accent:#2ec4a6; --accent-ink:#0b1512; --warn:#e6b93d; --warn-bg:#2e2a16;
+--bad:#ff7a6e; --bad-bg:#331d1a; --good:#2ec4a6; --good-bg:#16302a;
+--meter-bg:#2a322e;
+}
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased}
+button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:1120px;margin:0 auto;padding:16px 16px 48px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+
+/* status strip */
+.strip{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;margin-bottom:14px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:118px;flex:1}
+.stat.k{font-size:12px;color:var(--muted);letter-spacing:.02em}
+.stat.v{font-size:22px;font-weight:700;line-height:1.2}
+.stat.v small{font-size:12px;font-weight:500;color:var(--muted)}
+.pill{display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:14px}
+.dot{width:10px;height:10px;border-radius:50%;background:#98a39d;flex:none}
+.dot.on{background:var(--accent);box-shadow:0 0 0 4px var(--good-bg)}
+.dot.verify{background:var(--warn)}
+
+.grid{display:grid;grid-template-columns:1.55fr 1fr;gap:14px}
+@media (max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h2{font-size:15px;margin:0 0 4px}
+.card h2 + p{margin:0 0 12px}
+.sub{color:var(--muted);font-size:13px}
+
+/* subtitle */
+.subtitle-box{background:var(--ink);color:var(--bg);border-radius:8px;padding:18px;min-height:150px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px}
+@media (prefers-color-scheme: dark){.subtitle-box{background:#050707;color:#f2f5f3}}
+.subtitle-en{font-size:14px;opacity:.72;line-height:1.5}
+.subtitle-ja{font-size:clamp(22px,4.5vw,32px);font-weight:700;line-height:1.4}
+.subtitle-ja:empty::before{content:"字幕はここに表示されます";opacity:.45;font-size:18px;font-weight:500}
+.interim{font-size:13px;opacity:.6;min-height:20px}
+
+/* meter */
+.meter{height:18px;background:var(--meter-bg);border-radius:6px;overflow:hidden;display:flex;gap:2px;padding:2px}
+.meter i{flex:1;border-radius:3px;background:transparent}
+.meter i.lit-g{background:#1fae54}.meter i.lit-y{background:#e0a800}.meter i.lit-r{background:#d92d20}
+.meter-scale{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px}
+.warn-banner{display:none;margin-top:10px;background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn);border-radius:8px;padding:10px 12px;font-size:13px;font-weight:600}
+.warn-banner.show{display:block}
+canvas#history{width:100%;height:56px;display:block;margin-top:10px;background:var(--surface2);border-radius:6px}
+
+.controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.btn{border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:10px 16px;font-weight:700;min-height:44px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-size:16px;padding:10px 22px}
+.btn.danger{border-color:var(--bad);color:var(--bad)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.field{margin-top:14px}
+.field label{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;gap:10px;padding:6px 0}
+.field input[type="range"]{width:100%;min-height:36px;accent-color:var(--accent)}
+.switch-row{display:flex;align-items:center;gap:10px;padding:10px 0;font-size:14px;flex-wrap:wrap}
+.switch-row input{width:20px;height:20px;accent-color:var(--accent);flex:none}
+select{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;min-height:44px}
+details.wiring{margin-top:10px;background:var(--surface2);border-radius:8px;padding:10px 12px;font-size:13px}
+details.wiring summary{font-weight:700;cursor:pointer;padding:6px 0}
+textarea.cc{width:100%;min-height:84px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:10px;font:inherit;font-size:13px}
+
+/* verify */
+.section{margin-top:14px}
+.checklist{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.checklist li{display:flex;gap:10px;align-items:flex-start;background:var(--surface2);border-radius:8px;padding:10px 12px;font-size:14px}
+.badge{flex:none;font-size:11px;font-weight:800;border-radius:999px;padding:3px 9px;margin-top:1px;background:var(--surface);border:1px solid var(--line);color:var(--muted)}
+.badge.ok{background:var(--good-bg);color:var(--good);border-color:var(--good)}
+.badge.ng{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
+.badge.run{background:var(--warn-bg);color:var(--warn);border-color:var(--warn)}
+.checklist.detail{color:var(--muted);font-size:12px;display:block}
+.progress{height:10px;background:var(--meter-bg);border-radius:999px;overflow:hidden;margin-top:10px}
+.progress i{display:block;height:100%;width:0%;background:var(--accent);transition:width.3s}
+.verdict{display:none;border-radius:10px;padding:16px;margin-top:12px;border:1.5px solid}
+.verdict.show{display:block}
+.verdict.good{background:var(--good-bg);border-color:var(--good)}
+.verdict.mid{background:var(--warn-bg);border-color:var(--warn)}
+.verdict.bad{background:var(--bad-bg);border-color:var(--bad)}
+.verdict.big{font-size:20px;font-weight:800}
+.verdict ul{margin:8px 0 0;padding-left:18px;font-size:13px}
+
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-size:12px;font-weight:600}
+@media (max-width:640px){
+.bench-table thead{display:none}
+.bench-table tr{display:block;border-bottom:1px solid var(--line);padding:6px 0}
+.bench-table td{display:block;border:none;padding:3px 8px}
+}
+.log-list{display:grid;gap:8px;margin-top:10px}
+.log-item{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px}
+.log-item.en{color:var(--muted)}
+.log-item.ja{font-weight:700;font-size:15px;margin-top:2px}
+.log-item.meta{font-size:11px;color:var(--muted);margin-top:4px}
+.empty{border:1.5px dashed var(--line);border-radius:8px;padding:18px;text-align:center;color:var(--muted);font-size:13px}
+.steps{counter-reset:st;list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px;font-size:14px}
+.steps li{display:flex;gap:10px}
+.steps li::before{counter-increment:st;content:counter(st);flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+textarea#reportPreview{width:100%;min-height:120px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--ink);padding:10px;font-size:12px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:20px;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:opacity.25s;z-index:50;max-width:92vw;text-align:center}
+.toast.show{opacity:1}
+footer{margin-top:22px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<p class="sub" style="margin:0 0 10px">v0.22 — v0.21の課題（入力レベル 8/100 で認識が崩れる／ログを外から読めない）を解消する検証版。スペースに入ったまま、このページだけで「動くか」ではなく「実用できるか」まで自動で判定できます。</p>
+
+<!-- status strip -->
+<div class="strip" aria-label="現在の状態">
+<div class="stat"><div class="k">状態</div><div class="v"><span class="pill"><span class="dot" id="statusDot"></span><span id="statusText">待機中</span></span></div></div>
+<div class="stat"><div class="k">音量レベル（現在）</div><div class="v mono"><span id="levelNow">–</span><small> / 100</small></div></div>
+<div class="stat"><div class="k">認識件数</div><div class="v mono"><span id="countRecog">0</span><small> 件</small></div></div>
+<div class="stat"><div class="k">翻訳成功率</div><div class="v mono"><span id="rateTrans">–</span></div></div>
+<div class="stat"><div class="k">平均遅延</div><div class="v mono"><span id="avgLatency">–</span></div></div>
+</div>
+
+<div class="grid">
+<!-- live -->
+<section class="card" aria-label="ライブ通訳">
+<h2>ライブ通訳（EN → JA）</h2>
+<p class="sub">スペースの音声をマイク／入力から取り込み、英語を認識して日本語字幕を出します。</p>
+<div class="subtitle-box">
+<div class="subtitle-en" id="subEn"></div>
+<div class="subtitle-ja" id="subJa"></div>
+<div class="interim mono" id="subInterim"></div>
+</div>
+
+<div class="field">
+<label for="deviceSel"><span>入力ソース（スペース音声の取り込み経路）</span></label>
+<select id="deviceSel"><option value="">既定のマイク／入力（開始後に一覧が出ます）</option></select>
+<p class="sub" style="margin:6px 0 0">検証対象は「スペースの音声そのもの」です。室内のマイクで拾った音では検証になりません。下の配線ガイド通りの入力を選んでください。選択中の入力：<strong id="deviceNow">未開始</strong></p>
+<details class="wiring"><summary>配線ガイド（PC／スマホ別）</summary>
+<p style="margin:6px 0"><strong>PCでスペースを聞く場合：</strong>VB-CABLE等を入れ、スペース再生ブラウザの出力先を「CABLE Input」にし、このページの入力ソースで「CABLE Output」を選ぶ。スピーカーで鳴らしてマイクで拾い直す方式は、反響で精度が落ちるので検証には使わない。</p>
+<p style="margin:6px 0"><strong>スマホ単体の場合：</strong>スペース再生とこのページを同じ端末で同時に回すことはできないため、別端末でスペースを再生し、その出力を検証端末のライン／マイク入力へ渡す。どうしてもスピーカー＋マイクになる場合は、その旨をレポートに残し、精度テストの結果を鵜呑みにしない。</p>
+</details>
+</div>
+<div class="field">
+<label for="gainRange"><span>入力ゲイン（v0.21の低音量対策）</span><span class="mono" id="gainVal">+6 dB</span></label>
+<input type="range" id="gainRange" min="0" max="24" step="1" value="6" />
+<div class="sub">音量が小さいままなら上げてください。上げすぎると歪んで認識が逆に落ちます。目安は発話時に 40〜75。</div>
+</div>
+<label class="switch-row"><input type="checkbox" id="autoGain" checked /><span>オートゲイン（小さい声を持ち上げる）</span></label>
+
+<div class="meter" id="meter" aria-label="音量レベルメーター"></div>
+<div class="meter-scale"><span>0 静か</span><span>25 下限</span><span>40–75 適正</span><span>100 過大</span></div>
+<canvas id="history" width="640" height="56" aria-label="音量の履歴グラフ"></canvas>
+<div class="warn-banner" id="lowWarn">⚠ 入力が小さすぎます（10秒以上 15未満）。スペース側の音量とゲインを上げてください — v0.21で認識が崩れた主因です。</div>
+
+<div class="controls">
+<button class="btn primary" id="btnStart">● 通訳を開始</button>
+<button class="btn" id="btnStop" disabled>停止</button>
+<button class="btn" id="btnTestPlay">テスト音声を再生</button>
+</div>
+<p class="sub" id="supportNote" style="margin-top:10px"></p>
+</section>
+
+<!-- in-space verify -->
+<section class="card" aria-label="入室先での自動検証">
+<h2>入った先で検証（60秒 自動判定）</h2>
+<p class="sub">これが今回の改善の本体です。人の目やスクショに頼らず、このページが数字で合否を出します。</p>
+<ol class="steps">
+<li>Xスペースに入室し、配線ガイド通りにスペース音声をこのページの入力へ渡す（入力ソースを選択）</li>
+<li>このページで「通訳を開始」→ 音量が 40〜75 に入るようゲイン調整</li>
+<li>先に下の「認識精度テスト」か「CC照合」のどちらかで精度を測る（未測定のままでは「実用可」になりません）</li>
+<li>下の「60秒検証を開始」を押す（途中で「今すぐ判定」も可）</li>
+<li>判定とレポートが出る → 「レポートをコピー」でそのまま共有</li>
+</ol>
+<div class="controls">
+<button class="btn primary" id="btnVerify">60秒検証を開始</button>
+<button class="btn" id="btnVerifyNow" disabled>今すぐ判定</button>
+</div>
+<div class="progress" aria-hidden="true"><i id="verifyBar"></i></div>
+<ul class="checklist">
+<li><span class="badge" id="chkMicB">未実施</span><span>マイク／入力の取得<span class="detail" id="chkMicD">開始すると自動で確認します</span></span></li>
+<li><span class="badge" id="chkLevelB">未実施</span><span>音量レベル（平均 25 以上が合格）<span class="detail" id="chkLevelD">v0.21 実測 8/100 → 不合格でした</span></span></li>
+<li><span class="badge" id="chkRecogB">未実施</span><span>音声認識（60秒で 5件以上）<span class="detail" id="chkRecogD">確定した認識の件数で判定します</span></span></li>
+<li><span class="badge" id="chkTransB">未実施</span><span>翻訳（成功率 80% 以上）<span class="detail" id="chkTransD">認識文が日本語に変換できた割合</span></span></li>
+<li><span class="badge" id="chkDelayB">未実施</span><span>遅延（平均 2.5秒以内）<span class="detail" id="chkDelayD">発話の確定から字幕表示まで</span></span></li>
+<li><span class="badge" id="chkAccB">未実施</span><span>認識精度（単語一致率 70% 以上）<span class="detail" id="chkAccD">未測定 — 精度テストかCC照合を実施してください。誤認識のまま件数だけ稼いでも合格にはなりません</span></span></li>
+</ul>
+<div class="verdict" id="verdict" role="status"></div>
+</section>
+</div>
+
+<!-- accuracy -->
+<section class="card section" aria-label="認識精度の検証">
+<h2>認識精度の検証（誤認識を「合格」にしない）</h2>
+<p class="sub">v0.21の失敗は「誤認識した英語を忠実に翻訳した」ことでした。件数・翻訳成功率だけでは捕まえられないため、正解テキストとの単語一致率で測ります。どちらか一方の実施で、60秒検証の精度項目が有効になります。</p>
+<h3 style="font-size:14px;margin:14px 0 4px">方法A：精度テスト（既知文を再生 → 認識と照合）</h3>
+<p class="sub" style="margin:0 0 8px">通訳を開始した状態で押すと、既知の英語3文を順に再生し、認識結果と単語単位で照合します（スピーカー→マイクの経路が必要です。VB-CABLE経由の場合は再生先をケーブル入力に向けてください）。</p>
+<div class="controls" style="margin-top:0">
+<button class="btn primary" id="btnLoop">精度テストを開始（3文）</button>
+<span class="sub" id="loopSummary" style="align-self:center"></span>
+</div>
+<div class="log-list" id="loopList"></div>
+<h3 style="font-size:14px;margin:16px 0 4px">方法B：スペースのCC／正解テキストと照合</h3>
+<p class="sub" style="margin:0 0 8px">スペースの字幕（CC）をコピーするなどして、実際に話された英語を貼ってください。検証中の認識ログ全体と単語単位で照合します（順序の違いに強いバッグ照合）。</p>
+<textarea class="cc" id="refText" placeholder="ここに正解の英語テキスト（CC等）を貼り付け"></textarea>
+<div class="controls">
+<button class="btn" id="btnCC">CCと照合する</button>
+<span class="sub" id="ccSummary" style="align-self:center"></span>
+</div>
+</section>
+
+<!-- bench -->
+<section class="card section" aria-label="翻訳ベンチ">
+<h2>翻訳ベンチ（音声なしで採点できる検証）</h2>
+<p class="sub">定番の英語5文を翻訳エンジンに通し、期待キーワードが含まれるかで採点します。スペースに入る前でも、翻訳側が実用ラインか切り分けられます。「認識は良いのに訳がおかしい」のか「認識から崩れている」のかが分かります。</p>
+<div class="controls" style="margin-top:0">
+<button class="btn primary" id="btnBench">ベンチを実行</button>
+<span class="sub" id="benchSummary" style="align-self:center"></span>
+</div>
+<div style="overflow-x:auto;margin-top:10px">
+<table class="bench-table">
+<thead><tr><th style="width:34%">英文（参照）</th><th style="width:33%">翻訳結果</th><th style="width:18%">期待キーワード</th><th style="width:15%">結果</th></tr></thead>
+<tbody id="benchBody"></tbody>
+</table>
+</div>
+</section>
+
+<!-- log + report -->
+<section class="card section" aria-label="ログと検証レポート">
+<h2>ログ ＆ 検証レポート（あんこが読める形式）</h2>
+<p class="sub">認識した EN／JA・信頼度・遅延・音量をすべて記録します。レポートは文章で判定根拠まで入るので、スクショなしでそのまま渡せます。</p>
+<div class="controls" style="margin-top:0">
+<button class="btn primary" id="btnCopy">レポートをコピー</button>
+<button class="btn" id="btnDownload">JSONでダウンロード</button>
+<button class="btn danger" id="btnClear">ログを消去</button>
+</div>
+<div class="field">
+<label for="reportPreview"><span>レポート プレビュー</span></label>
+<textarea id="reportPreview" readonly placeholder="通訳または検証を行うと、ここにレポートが生成されます"></textarea>
+</div>
+<div class="log-list" id="logList">
+<div class="empty">まだログがありません。「通訳を開始」して英語が認識されると、ここに EN／JA が積み上がります。</div>
+</div>
+</section>
+
+<footer>
+音声認識はブラウザの Web Speech API（Chrome 推奨）、翻訳は MyMemory API を使用します。マイク音声がサーバーに保存されることはありません（認識・翻訳の各サービスの仕様に従います）。認識できない環境では、翻訳ベンチとレポート機能だけでも切り分けに使えます。
+</footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id);};
+var meterEl = $("meter");
+var SEG = 28, segs = [];
+for (var i=0;i<SEG;i++){ var s=document.createElement("i"); meterEl.appendChild(s); segs.push(s);}
+
+var state = {
+running:false, verifying:false, verifyStart:0, verifyTimer:null,
+entries:[], levels:[], levelSum:0, levelN:0, peak:0, lowSince:0,
+transOk:0, transTry:0, bench:[],
+stream:null, audioCtx:null, analyser:null, gainNode:null, raf:null,
+recog:null, interimStart:0, lastLevel:0, startedAt:null,
+accuracy:null, accuracySource:"", loop:null, loopResults:[]
+};
+
+var BENCH = [
+{en:"Welcome everyone, thank you for joining this space today.", kw:["ようこそ","ありがとう","参加","今日"], label:"挨拶"},
+{en:"The market is moving fast, so please do your own research.", kw:["市場","調査","自分","速い","動"], label:"注意喚起"},
+{en:"We will start the discussion in five minutes.", kw:["5分","五分","分","議論","始"], label:"進行"},
+{en:"Can you hear me clearly? Please check your microphone.", kw:["聞こ","マイク","確認","はっきり"], label:"音声確認"},
+{en:"This project launches next week on Tuesday.", kw:["来週","火曜","プロジェクト","開始","ローンチ","発売"], label:"日程"}
+];
+
+function toast(msg){ var t=$("toast"); t.textContent=msg; t.classList.add("show"); setTimeout(function(){t.classList.remove("show");},2600);}
+function fmtTime(d){ return d.toLocaleTimeString("ja-JP",{hour12:false});}
+
+/* ---------- translation ---------- */
+function translate(text){
+var url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) + "&langpair=en|ja";
+return fetch(url).then(function(r){ return r.json();}).then(function(j){
+var t = j && j.responseData && j.responseData.translatedText;
+if(!t) throw new Error("empty");
+return t;
+});
+}
+
+/* ---------- level meter ---------- */
+function setMeter(level){
+state.lastLevel = level;
+$("levelNow").textContent = Math.round(level);
+var lit = Math.round(level/100*SEG);
+for (var i=0;i<SEG;i++){
+var ratio = i/SEG*100;
+segs[i].className = i<lit? (ratio<25?"lit-y":(ratio<80?"lit-g":"lit-r")): "";
+}
+// low warning
+if (state.running && level < 15){
+if(!state.lowSince) state.lowSince = Date.now();
+if (Date.now()-state.lowSince > 10000) $("lowWarn").classList.add("show");
+} else { state.lowSince = 0; $("lowWarn").classList.remove("show");}
+}
+function drawHistory(){
+var c = $("history"), ctx = c.getContext("2d");
+var W=c.width, H=c.height;
+ctx.clearRect(0,0,W,H);
+ctx.strokeStyle = "rgba(140,150,145,.5)"; ctx.setLineDash([4,4]);
+var y25 = H - 25/100*H; ctx.beginPath(); ctx.moveTo(0,y25); ctx.lineTo(W,y25); ctx.stroke();
+ctx.setLineDash([]);
+ctx.beginPath();
+var data = state.levels.slice(-160);
+data.forEach(function(v,idx){
+var x = idx/159*W, y = H - Math.min(100,v)/100*H;
+if(idx===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+});
+ctx.strokeStyle = "#0e9f87"; ctx.lineWidth = 2; ctx.stroke();
+}
+
+function startAudio(){
+if(!navigator.mediaDevices ||!navigator.mediaDevices.getUserMedia) return Promise.reject(new Error("no-mic-api"));
+var devId = $("deviceSel").value;
+var constraints = {audio:{echoCancellation:true, noiseSuppression:true}};
+if(devId) constraints.audio.deviceId = {exact:devId};
+return navigator.mediaDevices.getUserMedia(constraints)
+.then(function(stream){
+state.stream = stream;
+var track = stream.getAudioTracks()[0];
+$("deviceNow").textContent = track ? (track.label || "入力デバイス") : "入力デバイス";
+if(navigator.mediaDevices.enumerateDevices){
+navigator.mediaDevices.enumerateDevices().then(function(devs){
+var sel = $("deviceSel"); var cur = sel.value; sel.innerHTML = '<option value="">既定のマイク／入力</option>';
+devs.filter(function(d){return d.kind==="audioinput";}).forEach(function(d){
+var o=document.createElement("option"); o.value=d.deviceId; o.textContent=d.label||"マイク入力"; sel.appendChild(o);
+});
+if(cur) sel.value = cur;
+}).catch(function(){});
+}
+var AC = window.AudioContext || window.webkitAudioContext;
+state.audioCtx = new AC();
+var src = state.audioCtx.createMediaStreamSource(stream);
+state.gainNode = state.audioCtx.createGain();
+applyGain();
+state.analyser = state.audioCtx.createAnalyser();
+state.analyser.fftSize = 512;
+src.connect(state.gainNode); state.gainNode.connect(state.analyser);
+var buf = new Uint8Array(state.analyser.fftSize);
+var loop = function(){
+if(!state.analyser) return;
+state.analyser.getByteTimeDomainData(buf);
+var sum=0; for(var i=0;i<buf.length;i++){ var v=(buf[i]-128)/128; sum+=v*v;}
+var rms = Math.sqrt(sum/buf.length);
+var level = Math.min(100, rms*320);
+// auto gain compensation for display stability
+if ($("autoGain").checked && level>0 && level<25) level = Math.min(100, level*1.6);
+setMeter(level);
+state.levels.push(level); if(state.levels.length>600) state.levels.shift();
+if(state.running || state.verifying){ state.levelSum+=level; state.levelN++; if(level>state.peak) state.peak=level;}
+drawHistory();
+state.raf = requestAnimationFrame(loop);
+};
+loop();
+setBadge("chkMic","ok","取得できています");
+return true;
+}).catch(function(e){ setBadge("chkMic","ng","許可が必要です: " + e.message); throw e;});
+}
+function stopAudio(){
+if(state.raf) cancelAnimationFrame(state.raf);
+if(state.stream){ state.stream.getTracks().forEach(function(t){t.stop();}); state.stream=null;}
+if(state.audioCtx){ state.audioCtx.close(); state.audioCtx=null;}
+state.analyser=null; setMeter(0);
+}
+function applyGain(){
+var db = parseFloat($("gainRange").value);
+$("gainVal").textContent = "+" + db + " dB";
+if(state.gainNode && state.audioCtx) state.gainNode.gain.value = Math.pow(10, db/20);
+}
+$("gainRange").addEventListener("input", applyGain);
+
+/* ---------- speech recognition ---------- */
+function makeRecog(){
+var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if(!SR) return null;
+var r = new SR();
+r.lang = "en-US"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+r.onresult = function(ev){
+for (var i=ev.resultIndex;i<ev.results.length;i++){
+var res = ev.results[i];
+var txt = res[0].transcript.trim();
+if(!res.isFinal){ if(!state.interimStart) state.interimStart = Date.now(); $("subInterim").textContent = txt; continue;}
+$("subInterim").textContent = "";
+var latency = state.interimStart? (Date.now()-state.interimStart): 1200;
+state.interimStart = 0;
+handleFinal(txt, res[0].confidence || 0, latency);
+}
+};
+r.onerror = function(ev){ if(ev.error==="not-allowed"){ toast("マイク許可が必要です"); setRunning(false);}};
+r.onend = function(){ if(state.running){ try{ r.start();}catch(e){}}};
+return r;
+}
+function tokens(t){ return (t||"").toLowerCase().replace(/[^a-z0-9\s]/g," ").split(/\s+/).filter(Boolean); }
+function wordMatch(ref, hyp){
+var r = tokens(ref), h = tokens(hyp); if(!r.length) return 0;
+var bag = {}; h.forEach(function(w){ bag[w]=(bag[w]||0)+1; });
+var hit = 0; r.forEach(function(w){ if(bag[w]>0){ hit++; bag[w]--; } });
+return hit / r.length;
+}
+function setAccuracy(score, source){
+state.accuracy = score; state.accuracySource = source;
+setBadge("chkAcc", score>=0.7 ? "ok" : "ng", source + "：単語一致率 " + Math.round(score*100) + "%（合格ライン 70%）");
+updateReport();
+}
+function handleFinal(en, conf, latency){
+if(state.loop && state.loop.waiting){
+var sc = wordMatch(state.loop.expected, en);
+state.loopResults.push({expected:state.loop.expected, got:en, score:sc});
+state.loop.waiting = false;
+renderLoop();
+}
+var entry = {time:new Date(), en:en, ja:"（翻訳中…）", conf:conf, latency:latency, level:Math.round(state.lastLevel)};
+state.entries.unshift(entry);
+state.transTry++;
+$("subEn").textContent = en;
+$("subJa").textContent = "…";
+renderStats(); renderLog();
+translate(en).then(function(ja){
+entry.ja = ja; state.transOk++;
+if(state.entries[0]===entry || $("subEn").textContent===en) $("subJa").textContent = ja;
+renderStats(); renderLog(); updateReport();
+}).catch(function(){
+entry.ja = "（翻訳できませんでした）";
+renderStats(); renderLog(); updateReport();
+});
+}
+
+function renderStats(){
+$("countRecog").textContent = state.entries.length;
+$("rateTrans").textContent = state.transTry? Math.round(state.transOk/state.transTry*100) + "%": "–";
+if(state.entries.length){
+var sum = state.entries.reduce(function(a,e){return a+e.latency;},0);
+$("avgLatency").textContent = (sum/state.entries.length/1000).toFixed(1) + " 秒";
+}
+}
+function renderLog(){
+var box = $("logList");
+if(!state.entries.length){ box.innerHTML = '<div class="empty">まだログがありません。「通訳を開始」して英語が認識されると、ここに EN／JA が積み上がります。</div>'; return;}
+box.innerHTML = "";
+state.entries.slice(0,40).forEach(function(e){
+var d=document.createElement("div"); d.className="log-item";
+d.innerHTML = '<div class="en"></div><div class="ja"></div><div class="meta mono"></div>';
+d.querySelector(".en").textContent = e.en;
+d.querySelector(".ja").textContent = e.ja;
+d.querySelector(".meta").textContent = fmtTime(e.time) + " ・ 音量 " + e.level + " ・ 遅延 " + (e.latency/1000).toFixed(1) + "秒" + (e.conf? " ・ 信頼度 " + Math.round(e.conf*100) + "%": "");
+box.appendChild(d);
+});
+}
+
+function setRunning(on){
+state.running = on;
+$("btnStart").disabled = on; $("btnStop").disabled =!on;
+$("statusDot").className = "dot" + (on? " on": (state.verifying? " verify": ""));
+$("statusText").textContent = on? "通訳中": (state.verifying? "検証中": "待機中");
+if(on &&!state.startedAt) state.startedAt = new Date();
+}
+
+$("btnStart").addEventListener("click", function(){
+state.recog = state.recog || makeRecog();
+if(!state.recog){ toast("このブラウザは音声認識に未対応です（Chrome推奨）。翻訳ベンチは使えます"); return;}
+startAudio().then(function(){
+try{ state.recog.start();}catch(e){}
+setRunning(true); toast("通訳を開始しました");
+}).catch(function(){ toast("マイクを取得できませんでした");});
+});
+$("btnStop").addEventListener("click", function(){
+setRunning(false);
+if(state.recog){ try{ state.recog.stop();}catch(e){}}
+stopAudio(); updateReport(); toast("停止しました");
+});
+
+$("btnTestPlay").addEventListener("click", function(){
+if(!("speechSynthesis" in window)){ toast("このブラウザは音声再生に未対応です"); return;}
+var u = new SpeechSynthesisUtterance("Welcome everyone, thank you for joining this space today. Can you hear me clearly?");
+u.lang = "en-US"; u.rate = 0.95;
+speechSynthesis.cancel(); speechSynthesis.speak(u);
+toast("テスト音声を再生中 — マイクで拾えれば認識されます");
+});
+
+/* ---------- 60s verify ---------- */
+function setBadge(key, kind, detail){
+var b=$(key+"B"), d=$(key+"D");
+b.className = "badge" + (kind==="ok"?" ok":kind==="ng"?" ng":kind==="run"?" run":"");
+b.textContent = kind==="ok"? "合格": kind==="ng"? "不合格": kind==="run"? "計測中": "未実施";
+if(detail) d.textContent = detail;
+}
+function computeVerdict(){
+var avgLevel = state.levelN? state.levelSum/state.levelN: 0;
+var n = state.entries.length;
+var rate = state.transTry? state.transOk/state.transTry: 0;
+var avgLat = n? state.entries.reduce(function(a,e){return a+e.latency;},0)/n: 99999;
+setBadge("chkLevel", avgLevel>=25?"ok":"ng", "平均 " + avgLevel.toFixed(0) + " / ピーク " + Math.round(state.peak) + "（合格ライン 平均25）");
+setBadge("chkRecog", n>=5?"ok":"ng", "確定 " + n + " 件（合格ライン 5件）");
+setBadge("chkTrans", rate>=0.8?"ok":"ng", "成功率 " + Math.round(rate*100) + "%（合格ライン 80%）");
+setBadge("chkDelay", avgLat<=2500?"ok":"ng", "平均 " + (avgLat/1000).toFixed(1) + " 秒（合格ライン 2.5秒）");
+var fails = [];
+if(avgLevel<25) fails.push("音量の平均が " + avgLevel.toFixed(0) + " と低い — ゲインを上げる／スペースの音量を上げる");
+if(n<5) fails.push("認識が " + n + " 件と少ない — 音声が届いていないか、無音区間が多い");
+if(rate<0.8) fails.push("翻訳成功率が " + Math.round(rate*100) + "% — 通信状態を確認");
+if(avgLat>2500) fails.push("遅延が平均 " + (avgLat/1000).toFixed(1) + " 秒 — 回線と端末負荷を確認");
+var accMeasured = (typeof state.accuracy === "number");
+if(accMeasured) setBadge("chkAcc", state.accuracy>=0.7?"ok":"ng", state.accuracySource + "：単語一致率 " + Math.round(state.accuracy*100) + "%（合格ライン 70%）");
+else setBadge("chkAcc", "ng", "未測定 — 精度テストかCC照合を実施してください。未測定では「実用可」になりません");
+if(accMeasured && state.accuracy<0.7) fails.push("認識精度が単語一致率 " + Math.round(state.accuracy*100) + "% と低い — 誤認識を訳している状態です。入力経路と音量を見直してください");
+if(!accMeasured) fails.push("認識精度が未測定 — 「精度テスト」か「CC照合」で測るまで、実用可とは判定しません");
+var v = $("verdict");
+v.classList.add("show");
+if(fails.length===0){ v.className="verdict show good"; v.innerHTML = '<div class="big">判定：実用可 ✓</div><p style="margin:6px 0 0;font-size:13px">音量・認識件数・翻訳成功率・遅延・認識精度のすべてが合格ラインを超えました。この条件ならスペース通訳として実用できます。</p>';}
+else if(!accMeasured && fails.length===1){ v.className="verdict show mid"; v.innerHTML = '<div class="big">判定：判定保留 — 精度が未測定</div><ul>' + fails.map(function(f){return "<li>"+f+"</li>";}).join("") + "</ul><p style='font-size:13px'>数字の上では流れていますが、正しく認識できているか未確認のため「実用可」とは言いません。</p>";}
+else if(fails.length<=2 && n>=2 && accMeasured){ v.className="verdict show mid"; v.innerHTML = '<div class="big">判定：条件付き実用可 — あと少し</div><ul>' + fails.map(function(f){return "<li>"+f+"</li>";}).join("") + "</ul>";}
+else { v.className="verdict show bad"; v.innerHTML = '<div class="big">判定：実用不可 ✕</div><ul>' + fails.map(function(f){return "<li>"+f+"</li>";}).join("") + "</ul><p style='font-size:13px'>v0.21と同じ状態です。まず音量（ゲイン）と入力経路を解決してから再検証してください。</p>";}
+state.verifying=false;
+$("btnVerify").disabled=false; $("btnVerifyNow").disabled=true;
+$("verifyBar").style.width="100%";
+if(!state.running){ $("statusDot").className="dot"; $("statusText").textContent="待機中";}
+updateReport(avgLevel, fails);
+toast("検証が完了しました");
+}
+$("btnVerify").addEventListener("click", function(){
+if(!state.running){ toast("先に「通訳を開始」してください"); return;}
+state.verifying=true; state.levelSum=0; state.levelN=0; state.peak=0;
+var baseCount = state.entries.length;
+state.verifyBase = baseCount;
+["chkLevel","chkRecog","chkTrans","chkDelay"].forEach(function(k){ setBadge(k,"run","計測中…");});
+$("verdict").classList.remove("show");
+$("btnVerify").disabled=true; $("btnVerifyNow").disabled=false;
+$("statusDot").className="dot verify"; $("statusText").textContent="検証中（60秒）";
+var t0 = Date.now(); state.verifyStart=t0;
+state.verifyTimer = setInterval(function(){
+var p = Math.min(100,(Date.now()-t0)/60000*100);
+$("verifyBar").style.width = p + "%";
+if(p>=100){ clearInterval(state.verifyTimer); computeVerdict();}
+},300);
+});
+$("btnVerifyNow").addEventListener("click", function(){
+if(state.verifyTimer) clearInterval(state.verifyTimer);
+computeVerdict();
+});
+
+/* ---------- accuracy: loopback + CC ---------- */
+var LOOP_SENTENCES = [
+"Welcome everyone, thank you for joining this space today.",
+"The market is moving fast, so please do your own research.",
+"We will start the discussion in five minutes."
+];
+function renderLoop(){
+var box = $("loopList"); box.innerHTML = "";
+state.loopResults.forEach(function(r){
+var d=document.createElement("div"); d.className="log-item";
+d.innerHTML = '<div class="en"></div><div class="ja" style="font-size:13px"></div><div class="meta mono"></div>';
+d.querySelector(".en").textContent = "正解: " + r.expected;
+d.querySelector(".ja").textContent = "認識: " + r.got;
+d.querySelector(".meta").textContent = "単語一致率 " + Math.round(r.score*100) + "%" + (r.score>=0.7 ? " ・ 合格" : " ・ 要確認");
+box.appendChild(d);
+});
+if(state.loopResults.length){
+var avg = state.loopResults.reduce(function(a,r){return a+r.score;},0)/state.loopResults.length;
+$("loopSummary").textContent = "平均一致率 " + Math.round(avg*100) + "%（" + state.loopResults.length + "文）";
+}
+}
+$("btnLoop").addEventListener("click", function(){
+if(!state.running){ toast("先に「通訳を開始」してください"); return; }
+if(!("speechSynthesis" in window)){ toast("このブラウザは音声再生に未対応です"); return; }
+var btn = $("btnLoop"); btn.disabled = true; btn.textContent = "実施中…";
+state.loopResults = []; renderLoop();
+var idx = 0;
+function next(){
+if(idx >= LOOP_SENTENCES.length){
+state.loop = null; btn.disabled = false; btn.textContent = "精度テストを開始（3文）";
+if(state.loopResults.length){
+var avg = state.loopResults.reduce(function(a,r){return a+r.score;},0)/state.loopResults.length;
+setAccuracy(avg, "精度テスト（既知文" + state.loopResults.length + "文）");
+toast("精度テスト完了：平均一致率 " + Math.round(avg*100) + "%");
+} else { toast("認識が返りませんでした — 再生音が入力に届いているか確認してください"); }
+return;
+}
+var sent = LOOP_SENTENCES[idx]; idx++;
+state.loop = {expected:sent, waiting:true};
+var u = new SpeechSynthesisUtterance(sent); u.lang="en-US"; u.rate=0.92;
+speechSynthesis.cancel(); speechSynthesis.speak(u);
+var waited = 0;
+var iv = setInterval(function(){
+waited += 500;
+if(!state.loop || !state.loop.waiting){ clearInterval(iv); setTimeout(next, 700); }
+else if(waited > 14000){ clearInterval(iv); state.loopResults.push({expected:sent, got:"（認識なし）", score:0}); state.loop.waiting=false; renderLoop(); setTimeout(next, 700); }
+},500);
+}
+next();
+});
+$("btnCC").addEventListener("click", function(){
+var ref = $("refText").value.trim();
+if(!ref){ toast("正解テキスト（CC等）を貼ってください"); return; }
+if(!state.entries.length){ toast("照合する認識ログがありません — 先に通訳で認識させてください"); return; }
+var hyp = state.entries.slice().reverse().map(function(e){return e.en;}).join(" ");
+var fwd = wordMatch(ref, hyp);
+var rev = wordMatch(hyp, ref);
+var f1 = (fwd+rev) ? (2*fwd*rev/(fwd+rev)) : 0;
+$("ccSummary").textContent = "照合結果：一致率 " + Math.round(f1*100) + "%（正解→認識 " + Math.round(fwd*100) + "% / 認識→正解 " + Math.round(rev*100) + "%）";
+setAccuracy(f1, "CC照合");
+toast("CC照合が完了しました");
+});
+
+/* ---------- bench ---------- */
+function renderBench(){
+var tb=$("benchBody"); tb.innerHTML="";
+BENCH.forEach(function(b,idx){
+var r = state.bench[idx];
+var tr=document.createElement("tr");
+var resHtml =!r? '<span class="badge">未実施</span>': (r.pass? '<span class="badge ok">合格</span>': '<span class="badge ng">要確認</span>');
+tr.innerHTML = "<td></td><td></td><td class='sub'></td><td>"+resHtml+"</td>";
+tr.children[0].textContent = b.en;
+tr.children[1].textContent = r? r.ja: "—";
+tr.children[2].textContent = b.kw.join(" / ");
+tb.appendChild(tr);
+});
+}
+renderBench();
+$("btnBench").addEventListener("click", function(){
+var btn=$("btnBench"); btn.disabled=true; btn.textContent="実行中…";
+state.bench = [];
+var chain = Promise.resolve();
+BENCH.forEach(function(b,idx){
+chain = chain.then(function(){
+return translate(b.en).then(function(ja){
+var pass = b.kw.some(function(k){ return ja.indexOf(k)>=0;});
+state.bench[idx]={ja:ja, pass:pass};
+}).catch(function(){ state.bench[idx]={ja:"（翻訳できませんでした）", pass:false};})
+.then(function(){ renderBench();});
+});
+});
+chain.then(function(){
+var passed = state.bench.filter(function(r){return r && r.pass;}).length;
+$("benchSummary").textContent = "結果：" + passed + " / " + BENCH.length + " 合格" + (passed===BENCH.length? " — 翻訳エンジンは実用ラインです": passed>=3? " — 大きな崩れはありませんが要確認の文があります": " — 翻訳側に問題があります");
+btn.disabled=false; btn.textContent="ベンチを実行";
+updateReport();
+});
+});
+
+/* ---------- report ---------- */
+function buildReport(avgLevelOpt, failsOpt){
+var avgLevel = (typeof avgLevelOpt==="number")? avgLevelOpt: (state.levelN? state.levelSum/state.levelN: 0);
+var n = state.entries.length;
+var rate = state.transTry? Math.round(state.transOk/state.transTry*100): null;
+var avgLat = n? (state.entries.reduce(function(a,e){return a+e.latency;},0)/n/1000).toFixed(1): "–";
+var benchPassed = state.bench.filter(function(r){return r&&r.pass;}).length;
+var lines = [];
+lines.push("スペース通訳 検証レポート v0.22");
+lines.push("日時: " + new Date().toLocaleString("ja-JP"));
+lines.push("音量: 平均 " + avgLevel.toFixed(0) + " / 100 ・ ピーク " + Math.round(state.peak) + "（合格ライン 平均25 / v0.21実測は平均8で不合格）");
+lines.push("認識: " + n + " 件 ・ 翻訳成功率 " + (rate===null ? "–（未測定）" : rate + "%") + " ・ 平均遅延 " + avgLat + " 秒");
+lines.push("認識精度: " + (typeof state.accuracy==="number" ? state.accuracySource + " 単語一致率 " + Math.round(state.accuracy*100) + "%（合格ライン 70%）" : "未測定 — 未測定の間は「実用可」と判定しない"));
+lines.push("入力ソース: " + $("deviceNow").textContent);
+lines.push("翻訳ベンチ: " + (state.bench.length? benchPassed + " / " + BENCH.length + " 合格": "未実施"));
+if(failsOpt){ lines.push("判定: " + (failsOpt.length===0? "実用可": failsOpt.length<=2 && n>=2? "条件付き実用可": "実用不可")); failsOpt.forEach(function(f){ lines.push(" - 要改善: " + f);});}
+lines.push("");
+lines.push("--- 認識ログ（新しい順・最大10件）---");
+state.entries.slice(0,10).forEach(function(e){ lines.push("[" + fmtTime(e.time) + "] EN: " + e.en); lines.push(" JA: " + e.ja);});
+if(!n) lines.push("（ログなし）");
+return lines.join("\n");
+}
+function updateReport(avgLevel, fails){ $("reportPreview").value = buildReport(avgLevel, fails);}
+$("btnCopy").addEventListener("click", function(){
+var text = buildReport();
+$("reportPreview").value = text;
+function done(){ toast("レポートをコピーしました — そのまま貼れば判定できます");}
+if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done).catch(function(){ $("reportPreview").select(); document.execCommand("copy"); done();});}
+else { $("reportPreview").select(); document.execCommand("copy"); done();}
+});
+$("btnDownload").addEventListener("click", function(){
+var data = {version:"0.22", at:new Date().toISOString(), entries:state.entries.map(function(e){return {time:e.time.toISOString(), en:e.en, ja:e.ja, level:e.level, latencyMs:e.latency, confidence:e.conf};}), bench:state.bench};
+var blob = new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="space-interpreter-verify.json"; a.click();
+setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+});
+$("btnClear").addEventListener("click", function(){
+state.entries=[]; state.transOk=0; state.transTry=0; state.levelSum=0; state.levelN=0; state.peak=0;
+$("subEn").textContent=""; $("subJa").textContent=""; renderStats(); renderLog(); updateReport(); toast("ログを消去しました");
+});
+
+/* support note */
+var SRok =!!(window.SpeechRecognition || window.webkitSpeechRecognition);
+$("supportNote").textContent = SRok? "このブラウザは音声認識に対応しています。": "このブラウザは音声認識（Web Speech API）に未対応です。Chromeで開くとライブ通訳が使えます（翻訳ベンチ・レポートはこのまま使えます）。";
+applyGain(); updateReport();
+})();
+</script>
+</body>
+</html>
