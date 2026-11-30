@@ -78,6 +78,10 @@ canvas#history{width:100%;height:56px;display:block;margin-top:10px;background:v
 .switch-row{display:flex;align-items:center;gap:10px;padding:10px 0;font-size:14px;flex-wrap:wrap}
 .switch-row input{width:20px;height:20px;accent-color:var(--accent);flex:none}
 select{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;min-height:44px}
+input[type="email"]{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;min-height:44px}
+.quota-banner{display:none;margin-top:10px;background:var(--bad-bg);color:var(--bad);border:1.5px solid var(--bad);border-radius:8px;padding:12px 14px;font-size:14px}
+.quota-banner.show{display:block}
+.quota-banner .btn{margin-top:8px;background:var(--surface)}
 details.wiring{margin-top:10px;background:var(--surface2);border-radius:8px;padding:10px 12px;font-size:13px}
 details.wiring summary{font-weight:700;cursor:pointer;padding:6px 0}
 textarea.cc{width:100%;min-height:84px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:10px;font:inherit;font-size:13px}
@@ -153,7 +157,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <body>
 <div class="wrap">
 
-<p class="sub" style="margin:0 0 10px">v0.31 — v0.30の実スペース再検証で60秒検証が初めて完走しました（認識9件は合格）。残った3つの問題への対策版です。<strong>①翻訳の代替経路（Google翻訳・POST方式）を追加</strong>：v0.30では翻訳API（MyMemory）の当日無料枠を使い切り、429（YOU USED ALL AVAILABLE…）で翻訳成功率0%になりました。当日枠の枯渇は再試行では回復しないため、MyMemoryが429や枠枯渇で失敗したら、無料のGoogle翻訳エンドポイント（POST方式）へ自動で切り替えるようにしました。切り替えたことは診断欄（「翻訳」タグ）とレポート・JSONに記録され、各ログにも翻訳経路が残ります。代替経路でも失敗する場合は、主経路・代替経路それぞれの失敗理由を表示します。<strong>②音量メーターがゲイン適用後の信号を測るよう音声グラフを見直し</strong>：実効+42dBまで上げても適用後レベルが動かなかった問題への対策です。アナライザはゲインの後段に置いたまま、AudioContextが suspended（停止）状態のままにならないよう開始時・計測中に resume を徹底し、無音シンク経由で destination まで接続してグラフのレンダリング自体を保証しました（suspended のままだとアナライザが凍結し、ゲインを上げてもメーターが動きません。認識は別経路なので動き続けます）。ゲインを上げれば、適用後レベルとメーターが追随します。<strong>③遅延は中央値も表示・判定に使用し、初回1件を除外</strong>：確定遅延の平均が初回結果の外れ値（126.9秒など計測起点の問題）に引っ張られたため、平均に加えて中央値を表示し、判定は中央値で行います。開始直後の最初の1件は平均・中央値のどちらからも除外します。v0.30までの機能（検証一式・事前チェック・セルフチェック・返事（JA→EN）・固有名詞辞書・翻訳ベンチ・レポート・暫定字幕0.5秒・参考値注記・診断表示・空回り対策・開始の段階表示とタイムアウト・翻訳失敗の理由表示と自動再試行・方法Bの直近90秒照合・ゲイン適用後レベルでの音量判定・CC照合のカバー率判定）はそのまま使えます。</p>
+<p class="sub" style="margin:0 0 10px">v0.32 — v0.31の実スペース再検証で判明した翻訳まわりの3点への対策版です。<strong>①MyMemory用メールアドレス設定欄を追加</strong>：MyMemoryはメールアドレスをリクエストに付けると1日の無料上限が大きく上がる仕様です。ライブ通訳カード内に「MyMemory用メールアドレス（任意）」欄を追加しました。入力値はこの端末のブラウザ内（localStorage）にだけ保存され、このページのファイル自体には含まれません。設定されている場合のみ、MyMemoryのリクエストに付けて送ります。<strong>②当日枠の枯渇では再試行を止める</strong>：失敗理由が当日枠の枯渇（応答テキストに「YOU USED ALL AVAILABLE」「QUOTA」「FREE TRANSLATIONS」等の文言が実際に含まれている場合に限る）で、代替経路でも回復しない場合は、自動再試行を繰り返さず「本日の翻訳枠を使い切りました」と画面（赤いバナー）と診断に明示し、音声認識と原文字幕だけを続けます。文言のない単なる429／403（レート制限など）は枠枯渇とは扱わず、従来の指数バックオフによる自動再試行に戻します。回復確認はバナーの「翻訳を再試行する」ボタン（手動）か、30分後の自動確認に限ります。<strong>③代替経路の失敗理由の切り分けと集計の修正</strong>：Google代替経路の失敗を「通信エラー（fetch失敗 — CORS制約の可能性）」と「空応答」で区別して診断に記録します。またレポートの翻訳経路集計を直し、代替経路を試行したのに「使用なし」と出る問題を解消しました（試行回数・成功回数・失敗内訳を正しく表示）。v0.31までの機能（翻訳の代替経路・検証一式・事前チェック・セルフチェック・返事（JA→EN）・固有名詞辞書・翻訳ベンチ・レポート・暫定字幕0.5秒・参考値注記・診断表示・空回り対策・開始の段階表示とタイムアウト・翻訳失敗の理由表示・方法Bの直近90秒照合・遅延の中央値判定・ゲイン適用後レベルでの音量判定）はそのまま使えます。</p>
 
 <!-- status strip -->
 <div class="strip" aria-label="現在の状態">
@@ -187,6 +191,11 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <div class="interim mono" id="subInterim"></div>
 </div>
 <p class="sub" style="margin:8px 0 0">暫定字幕の安定待ち時間：<strong>約0.5秒</strong>（途中結果がこの時間変わらなければ、先に翻訳して表示し、確定結果で置き換えます）</p>
+<div class="quota-banner" id="quotaBanner" role="alert">
+<strong>本日の翻訳枠を使い切りました</strong><br>
+<span style="font-size:13px">翻訳APIの当日無料枠が枯渇し、代替経路（Google翻訳）でも回復しませんでした。再試行を繰り返しても当日枠は回復しないため、自動再試行は停止しています。<strong>音声認識と字幕（原文）はそのまま続いています</strong> — 英語字幕とログは通常どおり表示・記録されます。回復の確認は下のボタン（手動）か、30分後の自動確認のときだけ行います。</span>
+<div><button class="btn" id="btnQuotaRetry" type="button">翻訳を再試行する（回復確認）</button> <span class="sub mono" id="quotaInfo" style="color:inherit"></span></div>
+</div>
 
 <div class="field">
 <label for="deviceSel"><span>入力ソース（スペース音声の取り込み経路）</span></label>
@@ -203,6 +212,13 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <div class="sub">オートゲインON時は、発話レベルが適正域（40〜75）に入るよう実ゲインを自動で上下させます（手動ゲインに自動分が加算され、実効ゲインは上の表示に出ます）。上げすぎると歪んで認識が逆に落ちます。</div>
 </div>
 <label class="switch-row"><input type="checkbox" id="autoGain" checked /><span>オートゲイン（発話が 40〜75 に入るよう自動調整）</span></label>
+
+<div class="field">
+<label for="mmEmail"><span>MyMemory用メールアドレス（任意）— 付けると1日の無料上限が大きく上がります</span></label>
+<input type="email" id="mmEmail" placeholder="例：you@example.com（未入力でも翻訳は使えます）" autocomplete="email" />
+<p class="sub" style="margin:6px 0 0">入力値は<strong>この端末のブラウザ内（localStorage）にだけ保存</strong>され、このページのファイル自体には含まれません。設定されている場合のみ、MyMemoryへの翻訳リクエストにその値を付けて送ります（未設定の場合は付けません）。枠枯渇（429）が続く場合は、ここにメールアドレスを設定すると翌日を待たずに上限が広がることがあります。</p>
+<p class="sub mono" id="mmEmailStatus" style="margin:4px 0 0">未設定 — メールアドレスなしでリクエストします</p>
+</div>
 
 <div class="meter" id="meter" aria-label="音量レベルメーター"></div>
 <div class="meter-scale"><span>0 静か</span><span>25 下限</span><span>40–75 適正</span><span>100 過大</span></div>
@@ -223,7 +239,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <p class="sub mono" style="margin:0 0 2px" id="diagCounts">開始 0 回 ・ 終了 0 回 ・ エラー 0 件 ・ 確定結果 0 件</p>
 <p class="sub" style="margin:0 0 6px" id="diagLastError">エラーはまだ記録されていません</p>
 <div class="diag-list" id="diagList"><div class="empty">まだ診断イベントがありません。「通訳を開始」か「認識セルフチェック」を実行すると、開始・終了・エラーがここに記録されます。</div></div>
-<p class="sub" style="margin:8px 0 0">見方：<strong>network</strong> が繰り返し出る＝Chromeの認識サーバーに届いていない（回線／VPN／プロキシ）。<strong>not-allowed</strong>＝マイク許可の問題。<strong>audio-capture</strong>＝マイクが取れていない。<strong>no-speech</strong>＝無音で自動再開するだけ（故障ではない）。開始→終了を短時間に繰り返す場合は、直前のエラーを確認してください。各セッションの継続時間（ms）も記録されます。1秒未満の終了が5回続くと「認識セッションが即終了しています」と表示して自動再開を止めます（再開間隔も段階的に空けます）。開始時は「段階」タグで各段階（マイク取得→認識開始→デバイス列挙／切替）の開始・完了・所要時間を記録し、段階が制限時間（マイク取得8秒・認識開始6秒・列挙5秒）を超えた場合は、その段階名で開始失敗として記録されます。翻訳の失敗は「翻訳」タグで記録されます：APIが返したステータス（429＝レート制限、403＝利用上限など）とメッセージ、連続失敗の回数が残り、該当する認識ログの訳文にも理由の要約が付きます。連続失敗時は指数バックオフ（約1秒→2秒→4秒…上限20秒）で最大3回まで自動再試行し、回復したらその旨も記録されます。MyMemoryが429や当日無料枠の枯渇で失敗した場合は、代替経路（Google翻訳エンドポイント・POST方式）へ自動で切り替え、その切替も「翻訳」タグで記録されます（代替経路でも失敗した場合は、主経路・代替経路それぞれの理由が表示されます）。この診断はレポートにも含まれます。</p>
+<p class="sub" style="margin:8px 0 0">見方：<strong>network</strong> が繰り返し出る＝Chromeの認識サーバーに届いていない（回線／VPN／プロキシ）。<strong>not-allowed</strong>＝マイク許可の問題。<strong>audio-capture</strong>＝マイクが取れていない。<strong>no-speech</strong>＝無音で自動再開するだけ（故障ではない）。開始→終了を短時間に繰り返す場合は、直前のエラーを確認してください。各セッションの継続時間（ms）も記録されます。1秒未満の終了が5回続くと「認識セッションが即終了しています」と表示して自動再開を止めます（再開間隔も段階的に空けます）。開始時は「段階」タグで各段階（マイク取得→認識開始→デバイス列挙／切替）の開始・完了・所要時間を記録し、段階が制限時間（マイク取得8秒・認識開始6秒・列挙5秒）を超えた場合は、その段階名で開始失敗として記録されます。翻訳の失敗は「翻訳」タグで記録されます：APIが返したステータス（429＝レート制限、403＝利用上限など）とメッセージ、連続失敗の回数が残り、該当する認識ログの訳文にも理由の要約が付きます。通常の連続失敗時は指数バックオフ（約1秒→2秒→4秒…上限20秒）で最大3回まで自動再試行し、回復したらその旨も記録されます。ただし<strong>当日枠の枯渇（応答テキストに「YOU USED ALL AVAILABLE」「QUOTA」「FREE TRANSLATIONS」等の文言が実際に含まれている場合に限る）と判定され、代替経路でも回復しない場合は例外</strong>で、自動再試行を繰り返さず「本日の翻訳枠を使い切りました」と記録して翻訳だけを止めます（認識と原文字幕は継続）。文言のない単なる429／403（レート制限など）は枠枯渇とは扱わず、通常の指数バックオフによる自動再試行に戻します。回復確認は字幕上のバナーの「翻訳を再試行する」ボタンか、30分後の自動確認に限ります。MyMemoryが枠枯渇を示す文言を含む応答で失敗した場合は、代替経路（Google翻訳エンドポイント・POST方式）へ自動で切り替え、その切替も「翻訳」タグで記録されます。代替経路の失敗は<strong>通信エラー（fetch失敗 — ブラウザのCORS制約で弾かれている可能性）</strong>と<strong>空応答（応答は返ったが訳文が空）</strong>を区別して記録し、レポートには代替経路の試行回数・成功回数・失敗内訳が出ます。この診断はレポートにも含まれます。</p>
 </div>
 </section>
 
@@ -363,7 +379,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 </section>
 
 <footer>
-音声認識はブラウザの Web Speech API（Chrome 推奨）、翻訳は MyMemory API を使用し、当日無料枠が枯渇した場合は Google 翻訳の無料エンドポイント（POST方式）へ自動で切り替えます。マイク音声がサーバーに保存されることはありません（認識・翻訳の各サービスの仕様に従います）。認識できない環境では、翻訳ベンチとレポート機能だけでも切り分けに使えます。
+音声認識はブラウザの Web Speech API（Chrome 推奨）、翻訳は MyMemory API を使用し、当日無料枠が枯渇した場合は Google 翻訳の無料エンドポイント（POST方式）へ自動で切り替えます。MyMemory用メールアドレスを設定した場合、その値はこの端末のブラウザ内（localStorage）にだけ保存され、MyMemoryへのリクエストにのみ付けて送られます。マイク音声がサーバーに保存されることはありません（認識・翻訳の各サービスの仕様に従います）。認識できない環境では、翻訳ベンチとレポート機能だけでも切り分けに使えます。
 </footer>
 </div>
 <div class="toast" id="toast" role="status"></div>
@@ -380,7 +396,8 @@ var state = {
 running:false, verifying:false, verifyStart:0, verifyTimer:null,
 entries:[], levels:[], levelSum:0, levelN:0, peak:0, lowSince:0,
 transOk:0, transTry:0, transFailStreak:0, transFailCount:0, lastTransError:null,
-transFallback:0, fallbackActive:false, lastEngine:"", bench:[],
+transFallback:0, fallbackActive:false, fallbackTry:0, fallbackOk:0, fallbackNetFail:0, fallbackEmptyFail:0, fallbackOtherFail:0, lastEngine:"", bench:[],
+quotaExhausted:false, quotaSince:null, quotaTimer:null, quotaProbing:false,
 stream:null, audioCtx:null, analyser:null, rawAnalyser:null, gainNode:null, sinkGain:null, raf:null,
 ctxWarned:false, ctxResumeAt:0,
 recog:null, interimStart:0, lastLevel:0, lastRawLevel:0, startedAt:null,
@@ -416,6 +433,14 @@ e.apiStatus = status || "";
 e.apiDetail = detail || "";
 return e;
 }
+/* 枠枯渇を示す文言がテキストに実際に含まれているか。
+   HTTPステータス（429／403）だけでは判定しない — 一時的なレート制限でも
+   429は返るため、ステータスだけで枯渇とみなすと、当日枠が残っていても
+   翻訳が止まってしまう。判定は応答テキスト中の文言の有無だけで行う */
+function containsQuotaWording(text){
+var hay = String(text || "").toUpperCase();
+return hay.indexOf("YOU USED ALL AVAILABLE") >= 0 || hay.indexOf("USED ALL AVAILABLE") >= 0 || hay.indexOf("QUOTA") >= 0 || hay.indexOf("FREE TRANSLATIONS") >= 0;
+}
 function parseTranslated(j){
 var t = j && j.responseData && j.responseData.translatedText;
 // MyMemory returns API errors (e.g. "NO QUERY SPECIFIED...") as a
@@ -424,14 +449,41 @@ var t = j && j.responseData && j.responseData.translatedText;
 // error text is never shown as a subtitle nor counted as a success.
 var status = (j && j.responseStatus != null) ? String(j.responseStatus) : "";
 var details = (j && j.responseDetails != null) ? String(j.responseDetails) : "";
-if(status && status !== "200") throw apiErr("api-" + status, status, details || (t ? String(t) : ""));
+if(status && status !== "200") throw apiErr("api-" + status, status, (details && t && details !== String(t)) ? details + " " + String(t) : (details || (t ? String(t) : "")));
 if(!t || !String(t).trim()) throw apiErr("empty", status, details);
 var head = String(t).trim().toUpperCase();
 if(head.indexOf("NO QUERY SPECIFIED") === 0 || head.indexOf("INVALID") === 0 || head.indexOf("MYMEMORY WARNING") === 0) throw apiErr("api-error-text", status, String(t));
+/* 応答テキスト自体が枠枯渇の文言である場合は、訳文として表示・成功扱いせず、
+   文言を保持したエラーとして返す（枠枯渇の確定判定はこの文言で行う） */
+if(containsQuotaWording(t)) throw apiErr("api-" + ((status && status !== "200") ? status : "429"), (status && status !== "200") ? status : "429", (details ? details + " " : "") + String(t));
 return t;
+}
+/* MyMemory用メールアドレス：この端末のブラウザ内（localStorage）にだけ保存する。
+   ページのファイル自体には値を一切含めない。設定されている場合のみリクエストに付ける */
+var MM_EMAIL_KEY = "spaceInterpreter.mymemoryEmail";
+function getMmEmail(){
+try{
+var v = window.localStorage ? window.localStorage.getItem(MM_EMAIL_KEY) : null;
+return v ? String(v).trim() : "";
+}catch(e){ return ""; }
+}
+function setMmEmail(v){
+try{
+if(window.localStorage){
+if(v) window.localStorage.setItem(MM_EMAIL_KEY, v);
+else window.localStorage.removeItem(MM_EMAIL_KEY);
+}
+}catch(e){}
+}
+function renderMmEmailStatus(){
+var el = $("mmEmailStatus"); if(!el) return;
+var v = getMmEmail();
+el.textContent = v ? "設定済み — MyMemoryのリクエストにメールアドレスを付けて送ります（この端末のブラウザ内にのみ保存）" : "未設定 — メールアドレスなしでリクエストします";
 }
 function callMyMemory(text, pair){
 var url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) + "&langpair=" + pair;
+var mmEmail = getMmEmail();
+if(mmEmail) url += "&de=" + encodeURIComponent(mmEmail);
 return fetch(url).then(function(r){
 return r.json().then(function(j){ return parseTranslated(j); }, function(){ throw apiErr("bad-response", String(r.status || ""), ""); });
 }).catch(function(err){
@@ -461,17 +513,42 @@ if(err && err.isApiError) throw err;
 throw apiErr("network", "", (err && err.message) ? err.message : String(err));
 });
 }
-/* 当日無料枠の枯渇（429 / 403 / "YOU USED ALL AVAILABLE…" 等）かどうか。
-   これらは間隔を空けた再試行では回復しないため、代替経路へ切り替える合図にする */
+/* 当日無料枠の枯渇かどうか。確定条件は「応答テキストに枠枯渇を示す文言
+   （YOU USED ALL AVAILABLE／QUOTA／FREE TRANSLATIONS 等）が実際に含まれている」
+   場合に限る。文言のない単なる429／403は一時的なレート制限等の可能性があり、
+   当日枠が残っていることもあるため、枠枯渇とは扱わない — その場合はこの関数が
+   falseを返し、呼び出し側の従来の指数バックオフによる自動再試行に委ねる。
+   文言で確定した枯渇は間隔を空けた再試行では回復しないため、代替経路への
+   切替と、代替経路でも回復しない場合の翻訳停止（枠枯渇の確定処理）の合図にする */
 function isQuotaError(err){
 if(!err) return false;
-var st = String(err.apiStatus || "");
-if(st === "429" || st === "403") return true;
-var hay = ((err.apiDetail || "") + " " + (err.message || "")).toUpperCase();
-return hay.indexOf("USED ALL AVAILABLE") >= 0 || hay.indexOf("QUOTA") >= 0 || hay.indexOf("FREE TRANSLATIONS") >= 0;
+var hay = (err.apiDetail || "") + " " + (err.message || "");
+return containsQuotaWording(hay);
+}
+/* 代替経路（Google翻訳）の失敗種別：通信エラー（fetch自体の失敗 — ブラウザのCORS制約で
+   弾かれる場合を含む）と空応答（応答は返ったが訳文が空）を区別する。
+   サーバー側から同じ形式で送ると訳文が返るのにブラウザから失敗する場合は通信エラー側に出る */
+function fallbackFailKind(err){
+if(!err) return "other";
+var m = err.message || "";
+if(m === "network") return "network";
+if(m === "empty") return "empty";
+return "other";
+}
+function fallbackKindLabel(kind){
+if(kind === "network") return "通信エラー（fetch失敗 — ブラウザのCORS制約で弾かれている可能性。サーバー側からは同じ形式で訳文が返ることが確認済み）";
+if(kind === "empty") return "空応答（応答は返りましたが訳文が空でした）";
+return "その他の失敗";
 }
 function callTranslateApi(text, pair){
 if(!text || !String(text).trim()) return Promise.reject(apiErr("empty-query", "", ""));
+/* 当日枠が枯渇して翻訳停止中の間は、回復確認（手動／30分後の自動確認）のとき以外
+   ネットワークへ出さない — 発話のたびに叩き続けても当日枠は回復しないため */
+if(state.quotaExhausted && !state.quotaProbing){
+var qe = apiErr("quota-exhausted", "429", "");
+qe.isQuotaExhausted = true;
+return Promise.reject(qe);
+}
 return callMyMemory(text, pair).then(function(t){
 state.lastEngine = "MyMemory";
 if(state.fallbackActive){
@@ -481,18 +558,35 @@ logDiag("trans", "主経路（MyMemory）が回復しました — 代替経路�
 return t;
 }).catch(function(err){
 if(!isQuotaError(err)) throw err;
+state.fallbackTry++;
 return translateViaGoogle(text, pair).then(function(t){
 state.lastEngine = "Google翻訳（代替）";
-state.transFallback++;
+state.fallbackOk++;
+state.transFallback = state.fallbackOk;
 if(!state.fallbackActive){
 state.fallbackActive = true;
 logDiag("trans", "翻訳の代替経路へ切り替えました — MyMemoryが失敗（" + transErrorSummary(err) + (transErrorDetail(err) ? "／API応答: " + transErrorDetail(err) : "") + "）のため、Google翻訳エンドポイント（POST方式）で翻訳を継続します。当日無料枠の枯渇は再試行では回復しないための措置です");
 }
 return t;
 }).catch(function(gerr){
+var kind = fallbackFailKind(gerr);
+if(kind === "network") state.fallbackNetFail++;
+else if(kind === "empty") state.fallbackEmptyFail++;
+else state.fallbackOtherFail++;
+logDiag("trans", "代替経路（Google翻訳）失敗 — 種別：" + fallbackKindLabel(kind) + "（代替経路 累計：試行 " + state.fallbackTry + " 回・成功 " + state.fallbackOk + " 回・通信エラー " + state.fallbackNetFail + " 回・空応答 " + state.fallbackEmptyFail + " 回）");
+/* 枠枯渇の確定処理（翻訳停止・赤バナー・30分タイマー）は、主経路の応答テキストに
+   枠枯渇の文言が実際に含まれていた場合に限って発動する。文言のない429／403等で
+   ここへ来た場合は枯渇と確定せず、主経路のエラーをそのまま返して、呼び出し側の
+   指数バックオフによる自動再試行の経路に戻す */
+if(!isQuotaError(err)) throw err;
+/* 主経路の当日枠枯渇（文言で確定）＋代替経路の失敗＝翻訳の回復見込みなし。以後の発話では試行自体を止める */
+markQuotaExhausted("主経路（MyMemory）は " + transErrorSummary(err) + "、代替経路（Google翻訳）も " + fallbackKindLabel(kind) + " で失敗");
 var e2 = apiErr("fallback-failed", (gerr && gerr.apiStatus) || "", (gerr && gerr.apiDetail) || "");
 e2.primarySummary = transErrorSummary(err);
 e2.fallbackSummary = transErrorSummary(gerr);
+e2.fallbackKind = kind;
+e2.fallbackKindLabel = fallbackKindLabel(kind);
+e2.isQuotaExhausted = true;
 throw e2;
 });
 });
@@ -509,7 +603,8 @@ if(st === "429") return "翻訳APIのレート制限（429）— 間隔を空け
 if(st === "403") return "翻訳APIの利用上限・アクセス制限（403）";
 return "翻訳APIエラー（ステータス " + st + "）";
 }
-if(m === "fallback-failed") return "主経路（MyMemory）は " + (err.primarySummary || "枠枯渇") + "、代替経路（Google翻訳）も失敗 — " + (err.fallbackSummary || "原因不明");
+if(m === "quota-exhausted") return "本日の翻訳枠を使い切りました（当日枠枯渇のため翻訳を停止中）";
+if(m === "fallback-failed") return "主経路（MyMemory）は " + (err.primarySummary || "枠枯渇") + "、代替経路（Google翻訳）も失敗 — " + (err.fallbackKindLabel || err.fallbackSummary || "原因不明");
 if(m === "google-http") return "代替経路（Google翻訳）のHTTPエラー（" + (err.apiStatus || "?") + "）";
 if(m === "api-error-text") return "翻訳APIがエラー文を返しました";
 if(m === "network") return "通信エラー（翻訳APIに届いていません）";
@@ -520,6 +615,76 @@ return "翻訳エラー（" + m + "）";
 function transErrorDetail(err){
 var d = (err && err.apiDetail) ? String(err.apiDetail).replace(/\s+/g, " ").trim() : "";
 return d.length > 90 ? d.slice(0, 90) + "…" : d;
+}
+
+/* ---------- 当日枠枯渇の管理（再試行を止め、認識＋原文字幕だけ続ける） ---------- */
+var QUOTA_RECHECK_MS = 30 * 60 * 1000;
+function renderQuotaBanner(){
+var b = $("quotaBanner"); if(!b) return;
+if(state.quotaExhausted){
+b.classList.add("show");
+var info = $("quotaInfo");
+if(info) info.textContent = "枯渇を検知：" + (state.quotaSince ? fmtTime(state.quotaSince) : "—") + " ・ 次の自動確認：" + (state.quotaSince ? fmtTime(new Date(state.quotaSince.getTime() + QUOTA_RECHECK_MS)) : "—");
+} else {
+b.classList.remove("show");
+}
+}
+function scheduleQuotaRecheck(){
+if(state.quotaTimer){ clearTimeout(state.quotaTimer); state.quotaTimer = null; }
+state.quotaTimer = setTimeout(function(){
+state.quotaTimer = null;
+if(!state.quotaExhausted) return;
+logDiag("trans", "枠枯渇から30分経過 — 回復を自動確認します（確認はこの1回だけです）");
+probeQuotaRecovery("自動確認（30分後）");
+}, QUOTA_RECHECK_MS);
+}
+function markQuotaExhausted(reasonSummary){
+var first = !state.quotaExhausted;
+state.quotaExhausted = true;
+if(first || !state.quotaSince) state.quotaSince = new Date();
+if(first){
+logDiag("trans", "本日の翻訳枠を使い切りました — " + (reasonSummary || "当日無料枠の枯渇") + "。当日枠は再試行を繰り返しても回復しないため、翻訳の自動再試行を停止します。音声認識と字幕（原文）は継続します。回復確認は手動の「翻訳を再試行する」ボタンか、30分後の自動確認に限ります");
+toast("本日の翻訳枠を使い切りました — 認識と原文字幕は継続します");
+}
+renderQuotaBanner();
+scheduleQuotaRecheck();
+updateReport();
+}
+function clearQuotaExhausted(how){
+state.quotaExhausted = false;
+state.quotaSince = null;
+if(state.quotaTimer){ clearTimeout(state.quotaTimer); state.quotaTimer = null; }
+renderQuotaBanner();
+logDiag("trans", "翻訳枠の回復を確認しました（" + how + "）— 翻訳を再開します");
+toast("翻訳が回復しました — 翻訳を再開します");
+updateReport();
+}
+/* 回復確認は「短い確認文を1回だけ送る」プローブに限る。成功したら停止を解除し、
+   失敗したら停止を維持して次の自動確認（30分後）を予約し直す */
+function probeQuotaRecovery(how){
+if(!state.quotaExhausted || state.quotaProbing) return;
+state.quotaProbing = true;
+var btn = $("btnQuotaRetry"); if(btn){ btn.disabled = true; btn.textContent = "回復を確認中…"; }
+callMyMemory("Hello, thank you.", "en|ja").then(function(){
+state.quotaProbing = false;
+if(btn){ btn.disabled = false; btn.textContent = "翻訳を再試行する（回復確認）"; }
+clearQuotaExhausted(how);
+}).catch(function(err){
+state.quotaProbing = false;
+if(btn){ btn.disabled = false; btn.textContent = "翻訳を再試行する（回復確認）"; }
+if(isQuotaError(err)){
+logDiag("trans", "回復確認（" + how + "）：まだ当日枠は回復していません（" + transErrorSummary(err) + "）— 翻訳停止を継続し、次の自動確認は30分後です");
+state.quotaSince = new Date();
+renderQuotaBanner();
+scheduleQuotaRecheck();
+} else {
+logDiag("trans", "回復確認（" + how + "）：枠枯渇以外の理由で失敗しました（" + transErrorSummary(err) + "）— 念のため翻訳停止を解除し、通常の再試行に戻します");
+state.quotaExhausted = false; state.quotaSince = null;
+if(state.quotaTimer){ clearTimeout(state.quotaTimer); state.quotaTimer = null; }
+renderQuotaBanner();
+}
+updateReport();
+});
 }
 
 /* ---------- proper-noun post-processing dictionary (EN, pre-translation) ---------- */
@@ -939,6 +1104,7 @@ state.provTimer = setTimeout(checkProv, PROV_WAIT);
 function checkProv(){
 state.provTimer = null;
 if(!state.running) return;
+if(state.quotaExhausted) return; /* 枠枯渇で翻訳停止中は暫定字幕の翻訳も試行しない */
 var wait = PROV_WAIT - (Date.now() - state.provLastChange);
 if(wait > 0){ state.provTimer = setTimeout(checkProv, wait); return; }
 var text = state.provLastText;
@@ -995,6 +1161,14 @@ attemptTranslate(entry, fixedEn, 0);
    連続失敗時は指数バックオフで間隔を空けて最大3回まで自動再試行する。
    レート制限（429）の最中に叩き続けると制限が延びるため、間隔を空けること自体が対策になる */
 function attemptTranslate(entry, fixedEn, attempt){
+/* 枠枯渇で翻訳停止中は、発話のたびに翻訳を試行しない（認識と原文字幕だけ続ける） */
+if(state.quotaExhausted){
+entry.ja = "（翻訳停止中 — 本日の翻訳枠を使い切りました。原文字幕のみ表示しています）";
+entry.transError = "本日の翻訳枠を使い切りました";
+if(state.entries[0]===entry || $("subEn").textContent===fixedEn) $("subJa").textContent = entry.ja;
+renderStats(); renderLog(); updateReport();
+return;
+}
 translate(fixedEn).then(function(ja){
 var recovered = state.transFailStreak > 0;
 state.transFailStreak = 0;
@@ -1010,6 +1184,15 @@ state.transFailCount++;
 state.lastTransError = {summary: summary, detail: detail, time: new Date()};
 entry.transError = summary;
 logDiag("trans", "翻訳失敗（連続 " + state.transFailStreak + " 回・試行 " + (attempt + 1) + " 回目）: " + summary + (detail ? " — API応答: " + detail : "") + " ／ 対象: " + (fixedEn.length > 40 ? fixedEn.slice(0, 40) + "…" : fixedEn));
+/* 当日枠の枯渇（主経路が枠枯渇で、代替経路でも回復しなかった場合）は再試行しても回復しない。
+   ここで自動再試行を打ち切り、枠枯渇モードへ移る（認識＋原文字幕は継続） */
+if(err && (err.isQuotaExhausted || err.message === "quota-exhausted")){
+entry.ja = "（翻訳できませんでした — 本日の翻訳枠を使い切りました。以降は原文字幕のみ表示します）";
+if(state.entries[0]===entry || $("subEn").textContent===fixedEn) $("subJa").textContent = entry.ja;
+markQuotaExhausted(summary);
+renderStats(); renderLog(); updateReport();
+return;
+}
 if(attempt < 3){
 var delay = Math.min(20000, 1000 * Math.pow(2, state.transFailStreak - 1) + attempt * 500);
 entry.ja = "（翻訳できませんでした — " + summary + "／約" + Math.round(delay / 1000) + "秒後に自動再試行します）";
@@ -1635,12 +1818,14 @@ var avgLatProv = latFmt(lsR.avgP);
 var fixTotal = state.entries.reduce(function(a,e){ return a + (e.fixes? e.fixes.reduce(function(x,f){return x+f.count;},0): 0); },0);
 var benchPassed = state.bench.filter(function(r){return r&&r.pass;}).length;
 var lines = [];
-lines.push("スペース通訳 検証レポート v0.31");
+lines.push("スペース通訳 検証レポート v0.32");
 lines.push("日時: " + new Date().toLocaleString("ja-JP"));
 lines.push("音量（ゲイン適用後）: 平均 " + avgLevel.toFixed(0) + " / 100 ・ ピーク " + Math.round(state.peak) + "（合格ライン 平均25 / v0.21実測は平均8で不合格）・ 現在の生レベル " + Math.round(state.lastRawLevel || 0));
 if(state.lastVerify && state.lastVerify.low) lines.push("※注意: 直近の検証は平均音量 " + state.lastVerify.avgLevel.toFixed(0) + " が合格ライン（25）未満でした。この回の精度・遅延・件数は「音量不足の条件下の参考値」であり、実力より悪く／良く見える可能性があります。");
 lines.push("認識: " + n + " 件 ・ 翻訳成功率 " + (rate===null ? "–（未測定）" : rate + "%") + " ・ 遅延 暫定 平均 " + avgLatProv + " 秒 / 中央値 " + latFmt(lsR.medP) + " 秒 ・ 確定 平均 " + avgLat + " 秒 / 中央値 " + latFmt(lsR.medF) + " 秒（開始直後の初回1件を除外した " + lsR.n + " 件で集計 — 初回は計測起点の外れ値になりやすいため ・ 暫定字幕 " + state.provCount + " 回表示）");
-lines.push("翻訳経路: " + (state.transFallback ? "代替経路（Google翻訳・POST方式）で " + state.transFallback + " 件を翻訳" + (state.fallbackActive ? "（現在も代替経路を使用中 — MyMemoryの当日無料枠枯渇のため）" : "（その後、主経路 MyMemory へ復帰）") : "主経路（MyMemory）のみ — 代替経路の使用なし"));
+lines.push("翻訳経路: 主経路（MyMemory）＋ " + (state.fallbackTry ? "代替経路（Google翻訳・POST方式）試行 " + state.fallbackTry + " 回・成功 " + state.fallbackOk + " 回・失敗 " + (state.fallbackTry - state.fallbackOk) + " 回（内訳：通信エラー " + state.fallbackNetFail + " 回／空応答 " + state.fallbackEmptyFail + " 回／その他 " + state.fallbackOtherFail + " 回）" + (state.fallbackActive ? "（現在も代替経路を使用中 — MyMemoryの当日無料枠枯渇のため）" : "") : "代替経路の試行なし（主経路 MyMemory のみ）"));
+lines.push("MyMemoryメールアドレス: " + (getMmEmail() ? "設定済み（リクエストに付与・値はこの端末のブラウザ内にのみ保存）" : "未設定"));
+lines.push("翻訳枠の状態: " + (state.quotaExhausted ? "⚠ 本日の翻訳枠を使い切りました（" + (state.quotaSince ? fmtTime(state.quotaSince) : "—") + " に検知）— 翻訳の自動再試行は停止中。音声認識と原文字幕は継続。回復確認は手動ボタンか30分後の自動確認のみ" : "正常（枯渇は検知されていません）"));
 lines.push("翻訳失敗: " + state.transFailCount + " 件" + (state.lastTransError ? "（最終: " + state.lastTransError.summary + (state.lastTransError.detail ? " — API応答: " + state.lastTransError.detail : "") + " ／ " + fmtTime(state.lastTransError.time) + "）" : "（記録なし）"));
 lines.push("固有名詞辞書: " + ($("dictOn").checked ? "ON" : "OFF") + " ・ 置換 " + fixTotal + " 件");
 lines.push("認識精度: " + (typeof state.accuracy==="number" ? state.accuracySource + " " + (state.accuracyMetric || "単語一致率") + " " + Math.round(state.accuracy*100) + "%（合格ライン 70%）" : "未測定 — 未測定の間は「実用可」と判定しない"));
@@ -1671,16 +1856,35 @@ else { $("reportPreview").select(); document.execCommand("copy"); done();}
 });
 $("btnDownload").addEventListener("click", function(){
 var lsD = latencyStats();
-var data = {version:"0.31", at:new Date().toISOString(), verifyAvgLevel:(state.lastVerify? Math.round(state.lastVerify.avgLevel): null), lowVolumeReference: !!(state.lastVerify && state.lastVerify.low), diagCounts:state.diagCounts, spinHalted:state.spinHalted, lastSessionMs:state.lastSessionMs, lastError:(state.lastError? {code:state.lastError.detail, time:state.lastError.time.toISOString()}: null), transFailCount:state.transFailCount, transFallback:state.transFallback, fallbackActive:state.fallbackActive, latencyStats:{count:lsD.n, excludedFirst:true, avgFinalMs:lsD.avgF, medianFinalMs:lsD.medF, avgProvMs:lsD.avgP, medianProvMs:lsD.medP}, lastTransError:(state.lastTransError? {summary:state.lastTransError.summary, detail:state.lastTransError.detail, time:state.lastTransError.time.toISOString()}: null), diag:state.diag.map(function(e){return {time:e.time.toISOString(), type:e.type, detail:e.detail};}), entries:state.entries.map(function(e){return {time:e.time.toISOString(), en:e.en, rawEn:e.rawEn, fixes:e.fixes, ja:e.ja, via:(e.via || null), transError:(e.transError || null), level:e.level, rawLevel:e.rawLevel, latencyMs:e.latency, latencyProvMs:e.latProv, confidence:e.conf};}), replies:state.replyEntries.map(function(e){return {time:e.time.toISOString(), ja:e.ja, en:e.en};}), bench:state.bench};
+var data = {version:"0.32", at:new Date().toISOString(), verifyAvgLevel:(state.lastVerify? Math.round(state.lastVerify.avgLevel): null), lowVolumeReference: !!(state.lastVerify && state.lastVerify.low), diagCounts:state.diagCounts, spinHalted:state.spinHalted, lastSessionMs:state.lastSessionMs, lastError:(state.lastError? {code:state.lastError.detail, time:state.lastError.time.toISOString()}: null), transFailCount:state.transFailCount, transFallback:state.transFallback, fallbackTry:state.fallbackTry, fallbackOk:state.fallbackOk, fallbackNetFail:state.fallbackNetFail, fallbackEmptyFail:state.fallbackEmptyFail, fallbackOtherFail:state.fallbackOtherFail, fallbackActive:state.fallbackActive, quotaExhausted:state.quotaExhausted, quotaSince:(state.quotaSince? state.quotaSince.toISOString(): null), mymemoryEmailSet: !!getMmEmail(), latencyStats:{count:lsD.n, excludedFirst:true, avgFinalMs:lsD.avgF, medianFinalMs:lsD.medF, avgProvMs:lsD.avgP, medianProvMs:lsD.medP}, lastTransError:(state.lastTransError? {summary:state.lastTransError.summary, detail:state.lastTransError.detail, time:state.lastTransError.time.toISOString()}: null), diag:state.diag.map(function(e){return {time:e.time.toISOString(), type:e.type, detail:e.detail};}), entries:state.entries.map(function(e){return {time:e.time.toISOString(), en:e.en, rawEn:e.rawEn, fixes:e.fixes, ja:e.ja, via:(e.via || null), transError:(e.transError || null), level:e.level, rawLevel:e.rawLevel, latencyMs:e.latency, latencyProvMs:e.latProv, confidence:e.conf};}), replies:state.replyEntries.map(function(e){return {time:e.time.toISOString(), ja:e.ja, en:e.en};}), bench:state.bench};
 var blob = new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
 var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="space-interpreter-verify.json"; a.click();
 setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
 });
 $("btnClear").addEventListener("click", function(){
-state.entries=[]; state.transOk=0; state.transTry=0; state.transFailStreak=0; state.transFailCount=0; state.lastTransError=null; state.transFallback=0; state.fallbackActive=false; state.lastEngine=""; state.levelSum=0; state.levelN=0; state.peak=0;
+state.entries=[]; state.transOk=0; state.transTry=0; state.transFailStreak=0; state.transFailCount=0; state.lastTransError=null; state.transFallback=0; state.fallbackActive=false; state.fallbackTry=0; state.fallbackOk=0; state.fallbackNetFail=0; state.fallbackEmptyFail=0; state.fallbackOtherFail=0; state.quotaExhausted=false; state.quotaSince=null; if(state.quotaTimer){ clearTimeout(state.quotaTimer); state.quotaTimer=null; } renderQuotaBanner(); state.lastEngine=""; state.levelSum=0; state.levelN=0; state.peak=0;
 state.replyEntries=[]; renderReplyLog();
 $("subEn").textContent=""; $("subJa").textContent=""; renderStats(); renderLog(); updateReport(); toast("ログを消去しました");
 });
+
+/* MyMemory用メールアドレス欄：保存済みの値をこの端末のブラウザ内からのみ復元する */
+(function initMmEmail(){
+var inp = $("mmEmail"); if(!inp) return;
+inp.value = getMmEmail();
+renderMmEmailStatus();
+var save = function(){
+setMmEmail(inp.value.trim());
+renderMmEmailStatus();
+};
+inp.addEventListener("change", save);
+inp.addEventListener("blur", save);
+})();
+$("btnQuotaRetry").addEventListener("click", function(){
+if(!state.quotaExhausted){ toast("現在、翻訳枠は枯渇していません"); return; }
+logDiag("trans", "手動の回復確認を開始します（バナーの再試行ボタン）");
+probeQuotaRecovery("手動の再試行ボタン");
+});
+renderQuotaBanner();
 
 /* support note */
 var SRok =!!(window.SpeechRecognition || window.webkitSpeechRecognition);
