@@ -142,7 +142,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <body>
 <div class="wrap">
 
-<p class="sub" style="margin:0 0 10px">v0.24 — 遅延対策として<strong>暫定字幕</strong>を追加しました：途中結果（interim）が約0.9秒安定したら先に翻訳して表示し、確定結果が来たら置き換えます。あわせて<strong>固有名詞の後処理辞書</strong>（NFT・Anko・Nekoara等）を翻訳前に適用します。聞く（EN→JA・検証つき）と返事する（JA→EN）はそのまま使えます。</p>
+<p class="sub" style="margin:0 0 10px">v0.25 — v0.24の実スペース再検証で見つかった問題への対策版です。<strong>①再開の確実化</strong>：停止→開始で音声認識とマイクを必ず作り直し、音声が届いているのに認識が12秒以上返らない場合は自動で再初期化します（リトライ状況は画面に表示）。<strong>②オートゲイン強化</strong>：発話レベルが適正域（40〜75）に入るよう実ゲインを自動調整し、60秒検証の開始時に入力が小さすぎる場合は警告します。<strong>③暫定字幕の安定待ちを約0.9秒→約0.5秒</strong>に短縮（設定値は字幕の下に表示）。<strong>④レポートの正直さ</strong>：平均音量が合格ライン未満だった検証は「音量不足の条件下の参考値」と明記します。固有名詞辞書・返事（JA→EN）・翻訳ベンチはそのまま使えます。</p>
 
 <!-- status strip -->
 <div class="strip" aria-label="現在の状態">
@@ -164,6 +164,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <div class="subtitle-ja" id="subJa"></div>
 <div class="interim mono" id="subInterim"></div>
 </div>
+<p class="sub" style="margin:8px 0 0">暫定字幕の安定待ち時間：<strong>約0.5秒</strong>（途中結果がこの時間変わらなければ、先に翻訳して表示し、確定結果で置き換えます）</p>
 
 <div class="field">
 <label for="deviceSel"><span>入力ソース（スペース音声の取り込み経路）</span></label>
@@ -177,14 +178,15 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <div class="field">
 <label for="gainRange"><span>入力ゲイン（v0.21の低音量対策）</span><span class="mono" id="gainVal">+6 dB</span></label>
 <input type="range" id="gainRange" min="0" max="24" step="1" value="6" />
-<div class="sub">音量が小さいままなら上げてください。上げすぎると歪んで認識が逆に落ちます。目安は発話時に 40〜75。</div>
+<div class="sub">オートゲインON時は、発話レベルが適正域（40〜75）に入るよう実ゲインを自動で上下させます（手動ゲインに自動分が加算され、実効ゲインは上の表示に出ます）。上げすぎると歪んで認識が逆に落ちます。</div>
 </div>
-<label class="switch-row"><input type="checkbox" id="autoGain" checked /><span>オートゲイン（小さい声を持ち上げる）</span></label>
+<label class="switch-row"><input type="checkbox" id="autoGain" checked /><span>オートゲイン（発話が 40〜75 に入るよう自動調整）</span></label>
 
 <div class="meter" id="meter" aria-label="音量レベルメーター"></div>
 <div class="meter-scale"><span>0 静か</span><span>25 下限</span><span>40–75 適正</span><span>100 過大</span></div>
 <canvas id="history" width="640" height="56" aria-label="音量の履歴グラフ"></canvas>
 <div class="warn-banner" id="lowWarn">⚠ 入力が小さすぎます（10秒以上 15未満）。スペース側の音量とゲインを上げてください — v0.21で認識が崩れた主因です。</div>
+<div class="warn-banner" id="retryBanner" role="status"></div>
 
 <div class="controls">
 <button class="btn primary" id="btnStart">● 通訳を開始</button>
@@ -209,6 +211,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <button class="btn primary" id="btnVerify">60秒検証を開始</button>
 <button class="btn" id="btnVerifyNow" disabled>今すぐ判定</button>
 </div>
+<div class="warn-banner" id="verifyWarn" role="status"></div>
 <div class="progress" aria-hidden="true"><i id="verifyBar"></i></div>
 <ul class="checklist">
 <li><span class="badge" id="chkMicB">未実施</span><span>マイク／入力の取得<span class="detail" id="chkMicD">開始すると自動で確認します</span></span></li>
@@ -219,6 +222,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <li><span class="badge" id="chkAccB">未実施</span><span>認識精度（単語一致率 70% 以上）<span class="detail" id="chkAccD">未測定 — 精度テストかCC照合を実施してください。誤認識のまま件数だけ稼いでも合格にはなりません</span></span></li>
 </ul>
 <div class="verdict" id="verdict" role="status"></div>
+<div class="warn-banner" id="verifyLowNote" role="status"></div>
 </section>
 </div>
 
@@ -349,7 +353,9 @@ stream:null, audioCtx:null, analyser:null, gainNode:null, raf:null,
 recog:null, interimStart:0, lastLevel:0, startedAt:null,
 accuracy:null, accuracySource:"", loop:null, loopResults:[],
 provTimer:null, provLastText:"", provLastChange:0, provDoneText:"", provSeq:0, provShownAt:0, provCount:0,
-replyEntries:[], replyRecog:null, replyListening:false, replyCurrentEn:""
+replyEntries:[], replyRecog:null, replyListening:false, replyCurrentEn:"",
+recogGen:0, lastResultAt:0, lastSpeechLevelAt:0, watchdog:null, retryCount:0,
+autoDb:0, speechAvg:0, agcLast:0, lastSpeechAt:0, verifyLowVolume:false, lastVerify:null
 };
 
 var BENCH = [
@@ -484,6 +490,7 @@ var o=document.createElement("option"); o.value=d.deviceId; o.textContent=d.labe
 if(cur) sel.value = cur;
 }).catch(function(){});
 }
+if(state.audioCtx){ try{ state.audioCtx.close(); }catch(e){} state.audioCtx = null; }
 var AC = window.AudioContext || window.webkitAudioContext;
 state.audioCtx = new AC();
 var src = state.audioCtx.createMediaStreamSource(stream);
@@ -499,9 +506,20 @@ state.analyser.getByteTimeDomainData(buf);
 var sum=0; for(var i=0;i<buf.length;i++){ var v=(buf[i]-128)/128; sum+=v*v;}
 var rms = Math.sqrt(sum/buf.length);
 var level = Math.min(100, rms*320);
-// auto gain compensation for display stability
-if ($("autoGain").checked && level>0 && level<25) level = Math.min(100, level*1.6);
 setMeter(level);
+if(level >= 25) state.lastSpeechLevelAt = Date.now();
+// オートゲイン：発話レベルが適正域（40〜75）に入るよう、実ゲインを自動調整する
+if($("autoGain").checked){
+var agNow = Date.now();
+if(level > 6){ state.speechAvg = state.speechAvg? state.speechAvg*0.8 + level*0.2: level; state.lastSpeechAt = agNow; }
+if(agNow - state.agcLast > 400){
+state.agcLast = agNow;
+if(agNow - state.lastSpeechAt < 3000 && state.speechAvg > 1){
+if(state.speechAvg < 40 && state.autoDb < 18){ state.autoDb += 1; applyGain(); }
+else if(state.speechAvg > 78 && state.autoDb > -6){ state.autoDb -= 1; applyGain(); }
+}
+}
+}
 state.levels.push(level); if(state.levels.length>600) state.levels.shift();
 if(state.running || state.verifying){ state.levelSum+=level; state.levelN++; if(level>state.peak) state.peak=level;}
 drawHistory();
@@ -519,19 +537,26 @@ if(state.audioCtx){ state.audioCtx.close(); state.audioCtx=null;}
 state.analyser=null; setMeter(0);
 }
 function applyGain(){
-var db = parseFloat($("gainRange").value);
-$("gainVal").textContent = "+" + db + " dB";
-if(state.gainNode && state.audioCtx) state.gainNode.gain.value = Math.pow(10, db/20);
+var manual = parseFloat($("gainRange").value);
+var autoOn = $("autoGain") && $("autoGain").checked;
+var auto = autoOn? state.autoDb: 0;
+$("gainVal").textContent = "+" + manual + " dB" + (autoOn? "（自動 " + (auto>0? "+": "") + auto + " dB）": "");
+if(state.gainNode && state.audioCtx) state.gainNode.gain.value = Math.pow(10, (manual + auto)/20);
 }
 $("gainRange").addEventListener("input", applyGain);
+$("autoGain").addEventListener("change", function(){ if(!this.checked) state.autoDb = 0; state.speechAvg = 0; applyGain(); });
 
 /* ---------- speech recognition ---------- */
-function makeRecog(){
+function makeRecog(gen){
 var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if(!SR) return null;
 var r = new SR();
 r.lang = "en-US"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
 r.onresult = function(ev){
+if(gen !== state.recogGen) return;
+state.lastResultAt = Date.now();
+if(state.retryCount) state.retryCount = 0;
+hideRetryBanner();
 for (var i=ev.resultIndex;i<ev.results.length;i++){
 var res = ev.results[i];
 var txt = res[0].transcript.trim();
@@ -551,23 +576,89 @@ state.interimStart = 0; state.provShownAt = 0; state.provLastText = ""; state.pr
 handleFinal(txt, res[0].confidence || 0, latency, latProv);
 }
 };
-r.onerror = function(ev){ if(ev.error==="not-allowed"){ toast("マイク許可が必要です"); setRunning(false);}};
-r.onend = function(){ if(state.running){ try{ r.start();}catch(e){}}};
+r.onerror = function(ev){
+if(gen !== state.recogGen) return;
+if(ev.error==="not-allowed" || ev.error==="audio-capture" || ev.error==="service-not-allowed"){
+toast("マイク／認識が使えません（" + ev.error + "）— 停止しました");
+fullStop();
+}
+};
+r.onend = function(){ if(state.running && gen === state.recogGen && state.recog === r){ try{ r.start();}catch(e){}}};
 return r;
 }
-/* ---------- provisional subtitles (early commit, ~0.9s stable interim) ---------- */
+/* ---------- recognition lifecycle: full re-init on every start, watchdog auto-retry ---------- */
+function showRetryBanner(msg){ var b = $("retryBanner"); if(!b) return; b.textContent = msg; b.classList.add("show"); }
+function hideRetryBanner(){ var b = $("retryBanner"); if(b) b.classList.remove("show"); }
+function stopRecognition(){
+state.recogGen++;
+if(state.watchdog){ clearInterval(state.watchdog); state.watchdog = null; }
+var r = state.recog; state.recog = null;
+if(r){
+r.onresult = null; r.onerror = null; r.onend = null;
+try{ r.abort(); }catch(e){ try{ r.stop(); }catch(e2){} }
+}
+hideRetryBanner();
+}
+function startRecognition(){
+var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if(!SR) return false;
+stopRecognition();
+var gen = state.recogGen;
+var r = makeRecog(gen);
+if(!r) return false;
+state.recog = r;
+state.lastResultAt = Date.now();
+try{ r.start(); }catch(e){}
+startWatchdog();
+return true;
+}
+function restartPipeline(){
+stopAudio();
+startAudio().then(function(){ if(state.running) startRecognition(); })
+.catch(function(){ if(state.running) startRecognition(); });
+}
+function startWatchdog(){
+if(state.watchdog) clearInterval(state.watchdog);
+state.watchdog = setInterval(function(){
+if(!state.running) return;
+var now = Date.now();
+var heardSpeech = (now - state.lastSpeechLevelAt) < 15000;
+var silentFor = now - state.lastResultAt;
+if(heardSpeech && silentFor > 12000){
+if(state.retryCount >= 3){
+showRetryBanner("⚠ 音声は届いているのに認識が " + Math.round(silentFor/1000) + " 秒以上返っていません。自動リトライ（3回）の上限に達しました。入力ソースを確認するか、一度「停止」→「通訳を開始」で再初期化してください。");
+return;
+}
+state.retryCount++;
+showRetryBanner("認識が返ってきません — 音声認識とマイクを自動で再初期化しています（リトライ " + state.retryCount + " / 3）");
+state.lastResultAt = now;
+restartPipeline();
+}
+}, 2000);
+}
+function fullStop(){
+setRunning(false);
+if(state.provTimer){ clearTimeout(state.provTimer); state.provTimer = null; }
+$("provBadge").style.display = "none";
+$("subJa").classList.remove("provisional");
+stopRecognition();
+stopAudio();
+updateReport();
+}
+/* ---------- provisional subtitles (early commit, ~0.5s stable interim) ---------- */
+var PROV_WAIT = 500;
 function trackInterim(txt){
 var norm = txt.replace(/\s+/g," ").trim();
 if(norm === state.provLastText) return;
 state.provLastText = norm;
 state.provLastChange = Date.now();
 if(state.provTimer) clearTimeout(state.provTimer);
-state.provTimer = setTimeout(checkProv, 900);
+state.provTimer = setTimeout(checkProv, PROV_WAIT);
 }
 function checkProv(){
 state.provTimer = null;
 if(!state.running) return;
-var wait = 900 - (Date.now() - state.provLastChange);
+var wait = PROV_WAIT - (Date.now() - state.provLastChange);
 if(wait > 0){ state.provTimer = setTimeout(checkProv, wait); return; }
 var text = state.provLastText;
 if(!text || text.length < 8) return;
@@ -671,20 +762,22 @@ if(on &&!state.startedAt) state.startedAt = new Date();
 }
 
 $("btnStart").addEventListener("click", function(){
-state.recog = state.recog || makeRecog();
-if(!state.recog){ toast("このブラウザは音声認識に未対応です（Chrome推奨）。翻訳ベンチは使えます"); return;}
+var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if(!SR){ toast("このブラウザは音声認識に未対応です（Chrome推奨）。翻訳ベンチは使えます"); return;}
+// 停止→開始で確実に再初期化する：前回の認識・マイクは必ず破棄してから作り直す
+stopRecognition();
+stopAudio();
+state.retryCount = 0;
+state.autoDb = 0; state.speechAvg = 0;
 startAudio().then(function(){
-try{ state.recog.start();}catch(e){}
-setRunning(true); toast("通訳を開始しました");
+setRunning(true);
+startRecognition();
+toast("通訳を開始しました");
 }).catch(function(){ toast("マイクを取得できませんでした");});
 });
 $("btnStop").addEventListener("click", function(){
-setRunning(false);
-if(state.provTimer){ clearTimeout(state.provTimer); state.provTimer = null;}
-$("provBadge").style.display = "none";
-$("subJa").classList.remove("provisional");
-if(state.recog){ try{ state.recog.stop();}catch(e){}}
-stopAudio(); updateReport(); toast("停止しました");
+fullStop();
+toast("停止しました");
 });
 
 $("btnTestPlay").addEventListener("click", function(){
@@ -704,6 +797,12 @@ if(detail) d.textContent = detail;
 }
 function computeVerdict(){
 var avgLevel = state.levelN? state.levelSum/state.levelN: 0;
+state.lastVerify = {avgLevel: avgLevel, low: avgLevel < 25, at: new Date()};
+var vln = $("verifyLowNote");
+if(avgLevel < 25){
+vln.textContent = "※この回の検証は平均音量 " + avgLevel.toFixed(0) + " が合格ライン（25）未満でした。精度・遅延・件数の数値は「音量不足の条件下の参考値」です — 機器の実力そのものではありません。";
+vln.classList.add("show");
+} else { vln.classList.remove("show"); }
 var n = state.entries.length;
 var rate = state.transTry? state.transOk/state.transTry: 0;
 var avgLat = n? state.entries.reduce(function(a,e){return a+e.latency;},0)/n: 99999;
@@ -740,6 +839,16 @@ toast("検証が完了しました");
 $("btnVerify").addEventListener("click", function(){
 if(!state.running){ toast("先に「通訳を開始」してください"); return;}
 state.verifying=true; state.levelSum=0; state.levelN=0; state.peak=0;
+// 開始時点で入力が小さすぎる場合は警告する（この回の結果は参考値になる）
+var recent = state.levels.slice(-180);
+var recentAvg = recent.length? recent.reduce(function(a,v){return a+v;},0)/recent.length: 0;
+state.verifyLowVolume = recentAvg < 25;
+var vw = $("verifyWarn");
+if(state.verifyLowVolume){
+vw.textContent = "⚠ 入力が小さすぎます（直近の平均 " + recentAvg.toFixed(0) + " / 合格ライン 25）。このまま検証しても、結果は「音量不足の条件下の参考値」として記録されます。ゲインを上げて発話時 40〜75 に入れてから始めるのがおすすめです。";
+vw.classList.add("show");
+} else { vw.classList.remove("show"); }
+$("verifyLowNote").classList.remove("show");
 var baseCount = state.entries.length;
 state.verifyBase = baseCount;
 ["chkLevel","chkRecog","chkTrans","chkDelay"].forEach(function(k){ setBadge(k,"run","計測中…");});
@@ -993,9 +1102,10 @@ var avgLatProv = provEs2.length? (provEs2.reduce(function(a,e){return a+e.latPro
 var fixTotal = state.entries.reduce(function(a,e){ return a + (e.fixes? e.fixes.reduce(function(x,f){return x+f.count;},0): 0); },0);
 var benchPassed = state.bench.filter(function(r){return r&&r.pass;}).length;
 var lines = [];
-lines.push("スペース通訳 検証レポート v0.24");
+lines.push("スペース通訳 検証レポート v0.25");
 lines.push("日時: " + new Date().toLocaleString("ja-JP"));
 lines.push("音量: 平均 " + avgLevel.toFixed(0) + " / 100 ・ ピーク " + Math.round(state.peak) + "（合格ライン 平均25 / v0.21実測は平均8で不合格）");
+if(state.lastVerify && state.lastVerify.low) lines.push("※注意: 直近の検証は平均音量 " + state.lastVerify.avgLevel.toFixed(0) + " が合格ライン（25）未満でした。この回の精度・遅延・件数は「音量不足の条件下の参考値」であり、実力より悪く／良く見える可能性があります。");
 lines.push("認識: " + n + " 件 ・ 翻訳成功率 " + (rate===null ? "–（未測定）" : rate + "%") + " ・ 平均遅延 暫定 " + avgLatProv + " 秒 / 確定 " + avgLat + " 秒（暫定字幕 " + state.provCount + " 回表示）");
 lines.push("固有名詞辞書: " + ($("dictOn").checked ? "ON" : "OFF") + " ・ 置換 " + fixTotal + " 件");
 lines.push("認識精度: " + (typeof state.accuracy==="number" ? state.accuracySource + " 単語一致率 " + Math.round(state.accuracy*100) + "%（合格ライン 70%）" : "未測定 — 未測定の間は「実用可」と判定しない"));
@@ -1019,7 +1129,7 @@ if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.wr
 else { $("reportPreview").select(); document.execCommand("copy"); done();}
 });
 $("btnDownload").addEventListener("click", function(){
-var data = {version:"0.24", at:new Date().toISOString(), entries:state.entries.map(function(e){return {time:e.time.toISOString(), en:e.en, rawEn:e.rawEn, fixes:e.fixes, ja:e.ja, level:e.level, latencyMs:e.latency, latencyProvMs:e.latProv, confidence:e.conf};}), replies:state.replyEntries.map(function(e){return {time:e.time.toISOString(), ja:e.ja, en:e.en};}), bench:state.bench};
+var data = {version:"0.25", at:new Date().toISOString(), verifyAvgLevel:(state.lastVerify? Math.round(state.lastVerify.avgLevel): null), lowVolumeReference: !!(state.lastVerify && state.lastVerify.low), entries:state.entries.map(function(e){return {time:e.time.toISOString(), en:e.en, rawEn:e.rawEn, fixes:e.fixes, ja:e.ja, level:e.level, latencyMs:e.latency, latencyProvMs:e.latProv, confidence:e.conf};}), replies:state.replyEntries.map(function(e){return {time:e.time.toISOString(), ja:e.ja, en:e.en};}), bench:state.bench};
 var blob = new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
 var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="space-interpreter-verify.json"; a.click();
 setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
