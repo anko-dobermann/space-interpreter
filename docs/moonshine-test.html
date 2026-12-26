@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moonshine 試作 — ブラウザ内ストリーミング認識の実測</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://download.moonshine.ai" crossorigin>
+<link rel="preconnect" href="https://api.mymemory.translated.net" crossorigin>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: system-ui, sans-serif; background:#111418; color:#e8ecf1; margin:0; padding:16px; line-height:1.55; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  h2 { font-size:15px; margin:0 0 8px; }
+  .sub { color:#9aa7b4; font-size:13px; }
+  .card { background:#1a1f26; border:1px solid #2b333f; border-radius:10px; padding:14px; margin-bottom:14px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .btn { background:#26303d; color:#e8ecf1; border:1px solid #3a4656; border-radius:8px; padding:8px 14px; cursor:pointer; font-size:14px; }
+  .btn.primary { background:#1f6feb; border-color:#1f6feb; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  select, input[type=email] { background:#11161d; color:#e8ecf1; border:1px solid #3a4656; border-radius:8px; padding:8px; font-size:14px; max-width:100%; }
+  .warn { background:#3a2b12; border:1px solid #8a6d2f; border-radius:10px; padding:12px 14px; margin-bottom:14px; font-size:13px; }
+  .ok { background:#12301c; border:1px solid #2f7a4a; border-radius:10px; padding:12px 14px; margin-bottom:14px; font-size:13px; }
+  .meter-wrap { background:#0c0f13; border:1px solid #2b333f; border-radius:8px; height:22px; position:relative; overflow:hidden; }
+  .meter-bar { height:100%; width:0%; background:linear-gradient(90deg,#2ea043,#d29922 70%,#f85149); transition:width .08s linear; }
+  .meter-line { position:absolute; left:25%; top:0; bottom:0; width:2px; background:#e8ecf1; opacity:.7; }
+  .mono { font-family: ui-monospace, monospace; font-size:12px; }
+  .live { font-size:22px; min-height:34px; color:#ffd479; }
+  .log-item { border-top:1px solid #2b333f; padding:8px 0; }
+  .log-item .en { font-size:16px; }
+  .log-item .ja { color:#a8d8ff; font-size:15px; }
+  .log-item .meta { color:#9aa7b4; }
+  table.stats { border-collapse:collapse; font-size:14px; }
+  table.stats td, table.stats th { border:1px solid #2b333f; padding:5px 10px; text-align:left; }
+  progress { width:100%; height:18px; }
+  details { font-size:13px; color:#c6d0db; }
+  pre { background:#0c0f13; padding:10px; border-radius:8px; overflow:auto; font-size:12px; }
+  label { font-size:13px; color:#c6d0db; }
+</style>
+</head>
+<body>
+<h1>Moonshine 試作 — ブラウザ内ストリーミング認識</h1>
+<p class="sub">現行の検証ツール（Chrome Web Speech API＋MyMemory、暫定遅延中央値3.9秒／目標2.5秒以内）の代替候補 Moonshine Voice（WASM）を実測するための試作ページです。認識は端末内で完結し、音声は外部に送られません（翻訳のみ MyMemory へテキストを送ります）。</p>
+
+<div id="coiBanner"></div>
+
+<script>
+/*
+ * cross-origin isolation の有効化（coi-serviceworker 方式）
+ *
+ * Moonshine WASM のマルチスレッドビルドは SharedArrayBuffer が必要なため、
+ * ページが cross-origin isolated である必要があります。GitHub Pages では
+ * COOP/COEP ヘッダを設定できないので、同じフォルダの coi-serviceworker.js
+ * を登録し、サービスワーカー経由でヘッダを付けて配信し直します。
+ * 初回は登録後に1回だけ自動で再読み込みします（無限リロード防止の
+ * ガード付き）。2回目以降は最初から有効な状態で開きます。
+ */
+(function enableCrossOriginIsolation() {
+  var banner = document.getElementById("coiBanner");
+  var GUARD_KEY = "moonshineCoiReloadAttempted";
+  function setBanner(cls, html) {
+    if (banner) { banner.className = cls; banner.innerHTML = html; }
+  }
+  function guardGet() {
+    try { return sessionStorage.getItem(GUARD_KEY) === "1"; } catch (e) { return false; }
+  }
+  function guardSet() {
+    try { sessionStorage.setItem(GUARD_KEY, "1"); } catch (e) {}
+  }
+  function guardClear() {
+    try { sessionStorage.removeItem(GUARD_KEY); } catch (e) {}
+  }
+
+  if (window.crossOriginIsolated) {
+    window.__coiState = "isolated";
+    guardClear();
+    return;
+  }
+
+  if (!("serviceWorker" in navigator)) {
+    window.__coiState = "unsupported";
+    setBanner("warn",
+      "<strong>注意：このブラウザでは cross-origin isolation を有効化できません</strong>" +
+      "（サービスワーカー未対応、または file:// で開いている可能性があります）。" +
+      "Moonshine WASM の読み込みに失敗する場合は、https の公開URLか localhost で開いてください。");
+    return;
+  }
+
+  if (guardGet()) {
+    // 既に1回自動再読み込みしたのに有効になっていない。ループ防止のため止める。
+    window.__coiState = "still-not-isolated";
+    setBanner("warn",
+      "<strong>注意：再読み込み後も cross-origin isolated が無効です。</strong>" +
+      "無限リロード防止のため自動再読み込みは止めています。" +
+      "coi-serviceworker.js がこのページと同じフォルダに置かれているか確認し、" +
+      "手動で再読み込みしてみてください（それで有効になる場合があります）。" +
+      "有効にならないままではモデル読み込みに失敗する可能性があります。");
+    // 手動再読み込みで効くよう、登録だけは裏で済ませておく
+    navigator.serviceWorker.register("coi-serviceworker.js").catch(function () {});
+    return;
+  }
+
+  window.__coiState = "registering";
+  setBanner("warn",
+    "cross-origin isolation を有効化しています" +
+    "（サービスワーカー登録後に1回だけ自動で再読み込みします）…");
+
+  navigator.serviceWorker.register("coi-serviceworker.js")
+    .then(function () { return navigator.serviceWorker.ready; })
+    .then(function () {
+      if (window.crossOriginIsolated) {
+        window.__coiState = "isolated";
+        guardClear();
+        return;
+      }
+      guardSet();
+      window.__coiState = "reloading";
+      setBanner("warn", "cross-origin isolation を有効化するため再読み込みします…");
+      window.location.reload();
+    })
+    .catch(function (err) {
+      window.__coiState = "failed";
+      setBanner("warn",
+        "<strong>注意：サービスワーカーの登録に失敗しました。</strong>" +
+        "coi-serviceworker.js がこのページと同じフォルダに置かれているか確認してください。" +
+        "このままではモデル読み込みに失敗する可能性があります。" +
+        "（" + (err && err.message ? err.message : err) + "）");
+    });
+})();
+</script>
+
+<section class="card">
+  <h2>1. モデル読み込み</h2>
+  <div class="row">
+    <label>モデル
+      <select id="modelArch">
+        <option value="4" selected>Small Streaming（約166MB・推奨）</option>
+        <option value="5">Medium Streaming（約305MB・英語の既定）</option>
+        <option value="2">Tiny Streaming（軽量・精度は落ちます）</option>
+      </select>
+    </label>
+    <button class="btn primary" id="btnLoad">モデルを読み込む</button>
+    <span class="sub" id="loadStatus">未読み込み。初回は Moonshine CDN（download.moonshine.ai）からダウンロードし、ブラウザにキャッシュされます。</span>
+  </div>
+  <progress id="loadProgress" value="0" max="1" style="display:none;margin-top:10px"></progress>
+  <p class="sub mono" id="loadDetail"></p>
+</section>
+
+<section class="card">
+  <h2>2. 入力デバイスと開始</h2>
+  <div class="row">
+    <button class="btn" id="btnDevices">入力デバイス一覧を取得</button>
+    <select id="deviceSelect" style="flex:1;min-width:240px">
+      <option value="">既定の入力デバイス</option>
+    </select>
+  </div>
+  <p class="sub">VB-CABLE 経由で測る場合は「CABLE Output」を選んでください。エコーキャンセル／ノイズ抑制／自動ゲインは全て切って取得します（ライン入力の実信号をそのまま測るため）。</p>
+  <div class="row">
+    <button class="btn primary" id="btnStart" disabled>認識を開始</button>
+    <button class="btn" id="btnStop" disabled>停止</button>
+    <span class="sub" id="runStatus">停止中</span>
+  </div>
+  <div style="margin-top:12px">
+    <div class="meter-wrap"><div class="meter-bar" id="meterBar"></div><div class="meter-line" title="合格ライン25"></div></div>
+    <div class="sub mono" id="meterText">音量 —（表示0〜100、縦線が合格ライン25）</div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>3. 認識結果（途中結果／確定＋翻訳字幕）</h2>
+  <div class="live" id="liveText">（途中結果がここに出ます）</div>
+  <div id="logList"><p class="sub">確定結果はまだありません。</p></div>
+</section>
+
+<section class="card">
+  <h2>4. 遅延測定</h2>
+  <p class="sub">発話開始（入力レベルが −50dBFS を超えた時刻）から、最初の途中結果表示まで＝暫定遅延、確定結果まで＝確定遅延を発話ごとに記録します。※現行検証ツールの遅延定義（最初の途中結果→暫定表示）とは測り方が違うので、数字を直接比べる時は注意してください。こちらは「話し始めてから字幕が出るまで」の実感に近い値です。</p>
+  <table class="stats">
+    <tr><th></th><th>件数</th><th>平均</th><th>中央値</th><th>目標</th></tr>
+    <tr><td>暫定遅延</td><td id="stProvN">0</td><td id="stProvAvg">–</td><td id="stProvMed">–</td><td>中央値 2.5秒以内</td></tr>
+    <tr><td>確定遅延</td><td id="stFinN">0</td><td id="stFinAvg">–</td><td id="stFinMed">–</td><td>–</td></tr>
+  </table>
+  <div class="row" style="margin-top:8px">
+    <button class="btn" id="btnResetStats">遅延の記録をリセット</button>
+  </div>
+  <div id="latencyList" class="mono sub" style="margin-top:8px"></div>
+</section>
+
+<section class="card">
+  <h2>5. 精度測定（既知文の再生）</h2>
+  <p class="sub">検証ツールと同じ英語3文を音声合成で再生し、認識結果との単語一致率を採点します。認識を開始した状態で実行してください。PCでは再生出力が CABLE Input に向いていれば、ケーブル経由で戻ってきます。</p>
+  <div class="row">
+    <button class="btn" id="btnAccuracy" disabled>精度測定を実行（3文）</button>
+    <span class="sub" id="accStatus"></span>
+  </div>
+  <div id="accList"></div>
+</section>
+
+<section class="card">
+  <h2>6. 翻訳（MyMemory）</h2>
+  <div class="row">
+    <label>MyMemory用メールアドレス（任意）
+      <input type="email" id="mmEmail" placeholder="設定すると無料上限が上がります" style="min-width:260px">
+    </label>
+    <span class="sub" id="mmEmailStatus"></span>
+  </div>
+  <p class="sub">検証ツールと同じ保存キー（spaceInterpreter.mymemoryEmail）を使います。同じオリジンで開けば設定が共有されます。値はこの端末のブラウザ内にだけ保存されます。</p>
+</section>
+
+<section class="card">
+  <h2>診断ログ</h2>
+  <div id="diagList" class="mono sub"></div>
+</section>
+
+<details class="card">
+  <summary>配信時の注意（cross-origin isolation の有効化方式）</summary>
+  <p>Moonshine WASM の既定ビルドはマルチスレッド（SharedArrayBuffer）を使うため、ページが cross-origin isolated である必要があります。通常はサーバーが次の2ヘッダを返す必要がありますが、GitHub Pages ではヘッダを設定できません。</p>
+  <pre>Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: credentialless</pre>
+  <p>そのためこのページは coi-serviceworker 方式を使います。<span class="mono">moonshine-test.html</span> と <span class="mono">coi-serviceworker.js</span> の2ファイルを同じフォルダに置いて公開してください。初回アクセス時にページがサービスワーカーを登録し、1回だけ自動で再読み込みして有効化します（無限リロード防止のガード付き）。2回目以降は最初から有効な状態で開きます。file:// で開いた場合はサービスワーカーが使えないため有効化できません。</p>
+  <p>PCでローカル配信して実測する場合も、2ファイルを同じフォルダに置き、静的サーバーで配信して <span class="mono">http://localhost:8080/moonshine-test.html</span> を開けば同じ仕組みで有効化されます（localhost はマイク許可の対象になります）。ヘッダを付けられるサーバーなら、サービスワーカーなしでも有効化できます。Node の例：</p>
+  <pre>import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+createServer(async (req, res) =&gt; {
+  const path = req.url === '/' ? '/moonshine-test.html' : req.url.split('?')[0];
+  try {
+    const body = await readFile('.' + path);
+    res.writeHead(200, {
+      'Content-Type': path.endsWith('.js')
+        ? 'text/javascript; charset=utf-8'
+        : 'text/html; charset=utf-8',
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Embedder-Policy': 'credentialless',
+    });
+    res.end(body);
+  } catch { res.writeHead(404); res.end('not found'); }
+}).listen(8080, () =&gt; console.log('http://localhost:8080/moonshine-test.html'));</pre>
+</details>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const CDN_URL = "https://cdn.jsdelivr.net/npm/@moonshine-ai/moonshine-wasm@0.1.6/dist/index.js";
+const MM_EMAIL_KEY = "spaceInterpreter.mymemoryEmail";
+const LOOP_SENTENCES = [
+  "Welcome everyone, thank you for joining this space today.",
+  "The market is moving fast, so please do your own research.",
+  "We will start the discussion in five minutes."
+];
+
+let Moonshine = null;      // CDNから読み込んだモジュール
+let transcriber = null;    // Transcriber
+let stream = null;         // Stream
+let audioCtx = null, mediaStream = null, sourceNode = null, scriptNode = null;
+let running = false;
+
+// 遅延測定の状態
+let onsetAt = null;        // 直近の発話開始時刻 (performance.now)
+let belowSince = 0;        // 閾値未満が続いている開始時刻
+let pendingOnset = null;   // まだ途中結果と対応付いていない発話開始
+let lineOnset = new Map(); // lineId -> 発話開始時刻
+let lineProvDone = new Set();
+const latProv = [], latFin = [];
+
+// 精度測定の状態
+let accCollect = null;     // { candidates: [] } 測定中のみ
+
+function diag(msg) {
+  const el = $("diagList");
+  const div = document.createElement("div");
+  div.textContent = new Date().toLocaleTimeString("ja-JP") + " " + msg;
+  el.prepend(div);
+  while (el.children.length > 60) el.removeChild(el.lastChild);
+}
+function esc(s) { return (s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+/* ---------- cross-origin isolation の確認 ---------- */
+// 有効化そのものはページ冒頭のスクリプト（coi-serviceworker 登録＋自動再読み込み）が行う。
+// ここでは有効な場合の表示だけを担い、無効な場合の案内は冒頭スクリプトの表示を尊重する。
+(function checkCoi() {
+  const banner = $("coiBanner");
+  if (window.crossOriginIsolated) {
+    banner.className = "ok";
+    banner.textContent = "cross-origin isolated: 有効（マルチスレッドWASMが使える状態です）";
+  } else if (!banner.textContent.trim()) {
+    banner.className = "warn";
+    banner.innerHTML = "<strong>注意：cross-origin isolated が無効です。</strong>Moonshine WASM の既定ビルドは SharedArrayBuffer が必要なため、このままではモデル読み込みに失敗する可能性があります。ページ下部の「配信時の注意」を確認してください。";
+  }
+})();
+
+/* ---------- MyMemoryメール欄（検証ツールと同じキー） ---------- */
+function getMmEmail() {
+  try { return (localStorage.getItem(MM_EMAIL_KEY) || "").trim(); } catch { return ""; }
+}
+(function initMmEmail() {
+  const input = $("mmEmail");
+  input.value = getMmEmail();
+  const update = () => {
+    $("mmEmailStatus").textContent = getMmEmail()
+      ? "設定済み — 翻訳リクエストにメールアドレスを付けて送ります"
+      : "未設定 — メールアドレスなしでリクエストします";
+  };
+  input.addEventListener("change", () => {
+    try {
+      const v = input.value.trim();
+      if (v) localStorage.setItem(MM_EMAIL_KEY, v); else localStorage.removeItem(MM_EMAIL_KEY);
+    } catch {}
+    update();
+  });
+  update();
+})();
+
+async function translateEnJa(text) {
+  let url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) + "&langpair=en|ja";
+  const email = getMmEmail();
+  if (email) url += "&de=" + encodeURIComponent(email);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("MyMemory HTTP " + res.status);
+  const data = await res.json();
+  const ja = data && data.responseData && data.responseData.translatedText;
+  if (!ja) throw new Error("MyMemory 空応答");
+  return ja;
+}
+
+/* ---------- 音量メーター（検証ツールv0.33の校正を流用） ---------- */
+// dBFS -> 表示0〜100。-60->0, -45->25（合格ライン）, -36->40, -24->60, -15->75, 0->100
+const METER_POINTS = [[-60,0],[-45,25],[-36,40],[-24,60],[-15,75],[0,100]];
+function dbToDisplay(db) {
+  if (!isFinite(db)) return 0;
+  if (db <= METER_POINTS[0][0]) return 0;
+  for (let i = 1; i < METER_POINTS.length; i++) {
+    const [x1,y1] = METER_POINTS[i-1], [x2,y2] = METER_POINTS[i];
+    if (db <= x2) return y1 + (y2-y1) * (db-x1) / (x2-x1);
+  }
+  return 100;
+}
+function updateMeter(db) {
+  const disp = dbToDisplay(db);
+  $("meterBar").style.width = disp.toFixed(0) + "%";
+  $("meterText").textContent = "音量 " + disp.toFixed(0) + " / 100（" +
+    (isFinite(db) ? db.toFixed(1) + " dBFS" : "-∞ dBFS") + "、縦線が合格ライン25）";
+}
+
+/* ---------- 遅延統計 ---------- */
+function stats(arr) {
+  if (!arr.length) return { n:0, avg:null, med:null };
+  const sorted = [...arr].sort((a,b) => a-b);
+  const avg = arr.reduce((a,b) => a+b, 0) / arr.length;
+  const med = sorted.length % 2 ? sorted[(sorted.length-1)/2]
+    : (sorted[sorted.length/2-1] + sorted[sorted.length/2]) / 2;
+  return { n: arr.length, avg, med };
+}
+function fmtSec(ms) { return ms == null ? "–" : (ms/1000).toFixed(2) + "秒"; }
+function renderStats() {
+  const p = stats(latProv), f = stats(latFin);
+  $("stProvN").textContent = p.n; $("stProvAvg").textContent = fmtSec(p.avg); $("stProvMed").textContent = fmtSec(p.med);
+  $("stFinN").textContent = f.n; $("stFinAvg").textContent = fmtSec(f.avg); $("stFinMed").textContent = fmtSec(f.med);
+}
+$("btnResetStats").addEventListener("click", () => {
+  latProv.length = 0; latFin.length = 0; $("latencyList").innerHTML = ""; renderStats();
+});
+function recordLatency(kind, ms, text) {
+  (kind === "prov" ? latProv : latFin).push(ms);
+  const div = document.createElement("div");
+  div.textContent = (kind === "prov" ? "暫定 " : "確定 ") + fmtSec(ms) + " — " + text;
+  $("latencyList").prepend(div);
+  renderStats();
+}
+
+/* ---------- モデル読み込み ---------- */
+$("btnLoad").addEventListener("click", async () => {
+  const btn = $("btnLoad");
+  btn.disabled = true;
+  $("loadStatus").textContent = "Moonshine WASM を読み込み中…";
+  try {
+    if (!Moonshine) {
+      Moonshine = await import(CDN_URL);
+      diag("CDNから @moonshine-ai/moonshine-wasm@0.1.6 を読み込みました");
+    }
+    const arch = Number($("modelArch").value);
+    const bar = $("loadProgress");
+    bar.style.display = ""; bar.value = 0;
+    const t0 = performance.now();
+    transcriber = await Moonshine.Transcriber.load({
+      language: "en",
+      modelArch: arch,
+      onProgress: (loaded, total, file) => {
+        if (total) {
+          bar.value = loaded / total;
+          $("loadDetail").textContent = file + " — " + (loaded/1048576).toFixed(1) + " / " +
+            (total/1048576).toFixed(1) + " MB（" + Math.round(loaded/total*100) + "%）";
+        } else {
+          $("loadDetail").textContent = file + " — " + (loaded/1048576).toFixed(1) + " MB";
+        }
+      }
+    });
+    bar.value = 1;
+    $("loadStatus").textContent = "読み込み完了（" + ((performance.now()-t0)/1000).toFixed(1) + "秒）。認識を開始できます。";
+    diag("モデル読み込み完了 arch=" + arch);
+    $("btnStart").disabled = false;
+  } catch (e) {
+    $("loadStatus").textContent = "読み込み失敗: " + (e && e.message ? e.message : e);
+    diag("モデル読み込み失敗: " + (e && e.message ? e.message : e));
+    btn.disabled = false;
+  }
+});
+
+/* ---------- 入力デバイス一覧 ---------- */
+$("btnDevices").addEventListener("click", async () => {
+  try {
+    // ラベル取得のため一度許可を取る（処理は全て切る）
+    const tmp = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:false }
+    });
+    tmp.getTracks().forEach(t => t.stop());
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const sel = $("deviceSelect");
+    sel.innerHTML = '<option value="">既定の入力デバイス</option>';
+    let cableId = "";
+    devices.filter(d => d.kind === "audioinput").forEach(d => {
+      const opt = document.createElement("option");
+      opt.value = d.deviceId;
+      opt.textContent = d.label || ("入力デバイス " + d.deviceId.slice(0,8));
+      sel.appendChild(opt);
+      if (/CABLE Output/i.test(d.label || "")) cableId = d.deviceId;
+    });
+    if (cableId) { sel.value = cableId; diag("CABLE Output を自動選択しました"); }
+    diag("入力デバイス " + sel.options.length + " 件（既定含む）");
+  } catch (e) {
+    diag("デバイス一覧の取得に失敗: " + (e && e.message ? e.message : e));
+  }
+});
+
+/* ---------- 認識の開始・停止 ---------- */
+function onLineStarted(line) {
+  if (pendingOnset != null) { lineOnset.set(line.id, pendingOnset); pendingOnset = null; }
+}
+function onLineTextChanged(line) {
+  const text = (line.text || "").trim();
+  if (text) $("liveText").textContent = text;
+  if (text && !lineProvDone.has(line.id)) {
+    const onset = lineOnset.get(line.id) ?? pendingOnset;
+    if (onset != null) {
+      lineProvDone.add(line.id);
+      if (pendingOnset === onset) pendingOnset = null;
+      if (!accCollect) recordLatency("prov", performance.now() - onset, text);
+    }
+  }
+}
+function onLineCompleted(line) {
+  const text = (line.text || "").trim();
+  $("liveText").textContent = "（途中結果がここに出ます）";
+  if (!text) return;
+  const onset = lineOnset.get(line.id);
+  let finMs = null;
+  if (onset != null && !accCollect) {
+    finMs = performance.now() - onset;
+    recordLatency("fin", finMs, text);
+  }
+  lineOnset.delete(line.id); lineProvDone.delete(line.id);
+  if (accCollect) accCollect.candidates.push(text);
+  appendLog(text, finMs, line.lastTranscriptionLatencyMs);
+}
+
+function appendLog(en, finMs, engineMs) {
+  const list = $("logList");
+  if (list.querySelector("p")) list.innerHTML = "";
+  const div = document.createElement("div");
+  div.className = "log-item";
+  div.innerHTML = '<div class="en"></div><div class="ja">（翻訳中…）</div><div class="meta mono"></div>';
+  div.querySelector(".en").textContent = en;
+  div.querySelector(".meta").textContent =
+    new Date().toLocaleTimeString("ja-JP") +
+    (finMs != null ? " ・ 確定遅延 " + fmtSec(finMs) : "") +
+    (engineMs ? " ・ エンジン処理 " + Math.round(engineMs) + "ms" : "");
+  list.prepend(div);
+  while (list.children.length > 30) list.removeChild(list.lastChild);
+  translateEnJa(en).then(ja => {
+    div.querySelector(".ja").textContent = ja;
+  }).catch(e => {
+    div.querySelector(".ja").textContent = "（翻訳失敗: " + (e && e.message ? e.message : e) + "）";
+  });
+}
+
+$("btnStart").addEventListener("click", async () => {
+  if (!transcriber || running) return;
+  try {
+    const deviceId = $("deviceSelect").value;
+    const constraints = { echoCancellation:false, noiseSuppression:false, autoGainControl:false };
+    if (deviceId) constraints.deviceId = { exact: deviceId };
+    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: constraints });
+    const track = mediaStream.getAudioTracks()[0];
+    diag("入力取得: " + (track ? track.label : "?") + " / 設定 " +
+      JSON.stringify(track ? track.getSettings() : {}));
+
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    await audioCtx.resume();
+    sourceNode = audioCtx.createMediaStreamSource(mediaStream);
+    scriptNode = audioCtx.createScriptProcessor(4096, 2, 1);
+
+    stream = transcriber.createStream({ updateInterval: 0.25 });
+    stream.addListener({
+      onLineStarted: (e) => onLineStarted(e.line),
+      onLineTextChanged: (e) => onLineTextChanged(e.line),
+      onLineCompleted: (e) => onLineCompleted(e.line),
+      onError: (e) => diag("認識エラー: " + (e.error && e.error.message ? e.error.message : e.error))
+    });
+    stream.start();
+
+    onsetAt = null; pendingOnset = null; belowSince = performance.now();
+    scriptNode.onaudioprocess = (ev) => {
+      const buf = ev.inputBuffer;
+      const ch0 = buf.getChannelData(0);
+      let mono;
+      if (buf.numberOfChannels > 1) {
+        const ch1 = buf.getChannelData(1);
+        mono = new Float32Array(ch0.length);
+        for (let i = 0; i < ch0.length; i++) mono[i] = (ch0[i] + ch1[i]) / 2;
+      } else {
+        mono = new Float32Array(ch0);
+      }
+      // 音量メーター＋発話開始検出（同じ信号から）
+      let sum = 0;
+      for (let i = 0; i < mono.length; i++) sum += mono[i] * mono[i];
+      const rms = Math.sqrt(sum / mono.length);
+      const db = rms > 0 ? 20 * Math.log10(rms) : -Infinity;
+      updateMeter(db);
+      const now = performance.now();
+      if (db > -50) {
+        if (belowSince && now - belowSince >= 800 && pendingOnset == null) {
+          onsetAt = now; pendingOnset = now;
+        }
+        belowSince = 0;
+      } else if (!belowSince) {
+        belowSince = now;
+      }
+      try {
+        stream.addAudio(mono, audioCtx.sampleRate);
+        stream.transcribe();
+      } catch (e) {
+        diag("addAudio/transcribe エラー: " + (e && e.message ? e.message : e));
+      }
+    };
+    sourceNode.connect(scriptNode);
+    scriptNode.connect(audioCtx.destination); // ScriptProcessor を動かすため（出力は無音）
+    running = true;
+    $("btnStart").disabled = true;
+    $("btnStop").disabled = false;
+    $("btnAccuracy").disabled = false;
+    $("runStatus").textContent = "認識中（サンプルレート " + audioCtx.sampleRate + "Hz）";
+    diag("認識開始");
+  } catch (e) {
+    diag("開始失敗: " + (e && e.message ? e.message : e));
+    $("runStatus").textContent = "開始失敗: " + (e && e.message ? e.message : e);
+  }
+});
+
+$("btnStop").addEventListener("click", async () => {
+  running = false;
+  try { if (scriptNode) { scriptNode.onaudioprocess = null; scriptNode.disconnect(); } } catch {}
+  try { if (sourceNode) sourceNode.disconnect(); } catch {}
+  try { if (stream) { stream.stop(); stream.close(); stream = null; } } catch {}
+  try { if (mediaStream) mediaStream.getTracks().forEach(t => t.stop()); } catch {}
+  try { if (audioCtx) await audioCtx.close(); } catch {}
+  audioCtx = mediaStream = sourceNode = scriptNode = null;
+  updateMeter(-Infinity);
+  $("btnStart").disabled = false;
+  $("btnStop").disabled = true;
+  $("btnAccuracy").disabled = true;
+  $("runStatus").textContent = "停止中";
+  diag("認識停止");
+});
+
+/* ---------- 精度測定（既知文の再生・単語一致率） ---------- */
+function tokens(t) { return (t || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean); }
+function wordMatch(ref, hyp) {
+  const r = tokens(ref), h = tokens(hyp);
+  if (!r.length) return 0;
+  const bag = {};
+  h.forEach(w => { bag[w] = (bag[w] || 0) + 1; });
+  let hit = 0;
+  r.forEach(w => { if (bag[w] > 0) { hit++; bag[w]--; } });
+  return hit / r.length;
+}
+function speakEn(text) {
+  return new Promise((resolve, reject) => {
+    if (!("speechSynthesis" in window)) { reject(new Error("speechSynthesis 未対応")); return; }
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-US"; u.rate = 0.95;
+    const voice = speechSynthesis.getVoices().find(v => /^en[-_]/i.test(v.lang));
+    if (voice) u.voice = voice;
+    u.onend = resolve;
+    u.onerror = (e) => reject(new Error("音声再生エラー: " + e.error));
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  });
+}
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+$("btnAccuracy").addEventListener("click", async () => {
+  if (!running) { $("accStatus").textContent = "先に認識を開始してください"; return; }
+  const btn = $("btnAccuracy");
+  btn.disabled = true;
+  $("accList").innerHTML = "";
+  const scores = [];
+  try {
+    for (const sentence of LOOP_SENTENCES) {
+      $("accStatus").textContent = "再生中: " + sentence;
+      accCollect = { candidates: [] };
+      await speakEn(sentence);
+      await sleep(3500); // 確定結果が返るまで待つ
+      const cands = accCollect.candidates;
+      accCollect = null;
+      let best = 0, bestText = "";
+      cands.forEach(c => { const s = wordMatch(sentence, c); if (s > best) { best = s; bestText = c; } });
+      scores.push(best);
+      const div = document.createElement("div");
+      div.className = "log-item";
+      div.innerHTML = '<div class="en"></div><div class="ja"></div><div class="meta mono"></div>';
+      div.querySelector(".en").textContent = "正解: " + sentence;
+      div.querySelector(".ja").textContent = "認識: " + (bestText || "（認識結果なし）");
+      div.querySelector(".meta").textContent = "単語一致率 " + Math.round(best * 100) + "%" +
+        (best >= 0.7 ? " ・ 合格" : " ・ 要確認") + "（候補 " + cands.length + " 件）";
+      $("accList").appendChild(div);
+      await sleep(800);
+    }
+    const avg = scores.reduce((a,b) => a+b, 0) / scores.length;
+    $("accStatus").textContent = "精度（単語一致率の平均）" + Math.round(avg * 100) +
+      "%（合格ライン70%）" + (avg >= 0.7 ? " ・ 合格" : " ・ 不合格");
+    diag("精度測定完了 平均 " + Math.round(avg * 100) + "%");
+  } catch (e) {
+    accCollect = null;
+    $("accStatus").textContent = "精度測定失敗: " + (e && e.message ? e.message : e);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+diag("ページ読み込み完了。crossOriginIsolated=" + window.crossOriginIsolated);
+</script>
+</body>
+</html>
