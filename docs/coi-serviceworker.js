@@ -9,18 +9,30 @@
  * 仕組み：
  *   このサービスワーカーがページの通信を中継し、すべてのレスポンスに
  *     Cross-Origin-Opener-Policy: same-origin
- *     Cross-Origin-Embedder-Policy: credentialless
+ *     Cross-Origin-Embedder-Policy: require-corp
+ *     Cross-Origin-Resource-Policy: cross-origin
  *   を付けて返します。初回アクセス時はページ側が登録後に1回だけ
  *   自動で再読み込みし、その再読み込み分からヘッダが付くので
  *   crossOriginIsolated が有効になります。
  *
- * COEP に require-corp ではなく credentialless を使う理由：
- *   jsDelivr（ライブラリ・WASM）と download.moonshine.ai（モデル）は
- *   どちらも Access-Control-Allow-Origin: * を返すため、CORS 経由の
- *   取得はそのまま通ります。credentialless は CORS を使わない
- *   リクエストを資格情報なしで送る方式なので、CORP ヘッダのない
- *   外部リソース（download.moonshine.ai には CORP がありません）でも
- *   ブロックされません。2026-12-26 に両CDNのヘッダを実取得して確認済み。
+ * COEP に credentialless ではなく require-corp を使う理由（2026-12-26 改訂）：
+ *   初版は credentialless で配信したが、PC Chrome 実機で
+ *   crossOriginIsolated が有効にならなかった。定番実装
+ *   gzuidhof/coi-serviceworker にも「credentialless が失敗したら
+ *   require-corp へ落とす」degrade 機構があり、credentialless 経由の
+ *   分離が成立しない環境があることが知られている。Moonshine 公式
+ *   README の指定も require-corp である。
+ *   require-corp でもこのページの外部取得は通る：
+ *     - jsDelivr（ライブラリ・WASM）：CORS 取得で
+ *       Access-Control-Allow-Origin: * と
+ *       Cross-Origin-Resource-Policy: cross-origin の両方あり
+ *     - download.moonshine.ai（モデル）：CORS 取得で ACAO: * あり
+ *       （require-corp 下でも CORS モードの取得は CORP なしで通る）
+ *     - MyMemory API：CORS 取得で ACAO: * あり
+ *   いずれも 2026-12-26 にヘッダを実取得して確認済み。
+ *   CORP: cross-origin を全レスポンスに付けるのは、同一オリジンの
+ *   リソースが require-corp 下でブロックされないようにするため
+ *   （gzuidhof 実装の require-corp 時と同じ）。
  */
 
 self.addEventListener("install", () => {
@@ -51,7 +63,8 @@ self.addEventListener("fetch", (event) => {
         }
         const headers = new Headers(response.headers);
         headers.set("Cross-Origin-Opener-Policy", "same-origin");
-        headers.set("Cross-Origin-Embedder-Policy", "credentialless");
+        headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+        headers.set("Cross-Origin-Resource-Policy", "cross-origin");
         return new Response(response.body, {
           status: response.status,
           statusText: response.statusText,
