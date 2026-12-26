@@ -158,7 +158,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <body>
 <div class="wrap">
 
-<p class="sub" style="margin:0 0 10px">v0.33 — 2026-12-12の実スペース60秒検証（認識14件○・翻訳100%○・遅延 暫定中央値3.9秒✕・音量メーター平均2✕・精度未測定）への対策版です。<strong>①音量メーターの是正</strong>：入力取得時のマイク用音声処理（エコーキャンセル／ノイズ抑制／自動ゲイン）を切り、ライン入力の実信号をそのまま測ります（認識は別経路のため影響しません）。測定は float データのRMSを dBFS に換算し、−60dBFS→0、−45dBFS→25（合格ライン）、−36dBFS→40、−15dBFS→75、0dBFS→100 の対数スケールで表示します（合格ライン25自体は変更していません）。レベルが低いと学習が止まってしまうオートゲインの不具合も直し、生信号のdBFSで発話を検出して自動調整が働くようにしました。<strong>②遅延の削減</strong>：暫定字幕の安定待ちを約0.5秒→約0.25秒に短縮し、長い発話では途中結果が伸びた時点で安定を待たずに先行表示します（遅延の測り方＝最初の途中結果から暫定表示までの定義は従来どおり）。認識セッションの通常再開間隔も短縮しました。<strong>③精度測定の組み込み</strong>：「60秒検証を開始」すると、事前チェックの後に既知の英語3文を自動再生して認識結果と照合し、精度%を測ってから60秒計測に入ります。レポートで70%ラインに対して合否判定されます（手動の精度テスト／CC照合も従来どおり使えます）。v0.32までの機能（MyMemoryメール欄・翻訳の代替経路と枠枯渇対策・事前チェック・セルフチェック・返事（JA→EN）・固有名詞辞書・翻訳ベンチ・レポート・参考値注記・診断表示・空回り対策・開始の段階表示とタイムアウト・方法Bの直近90秒照合・遅延の中央値判定）はそのまま使えます。</p>
+<p class="sub" style="margin:0 0 10px">v0.34 — 2026-12-26の実スペース60秒検証（音量 平均48/ピーク91○・認識7件○・翻訳100%○・遅延 暫定中央値2.5秒○・精度16%✕）への対策版です。<strong>精度測定の時間合わせ是正</strong>：精度16%の主因は、確定結果の到着が遅い（確定遅延 中央値8.3秒）のに再生終了後5秒で採点を打ち切り、採点窓と確定結果がずれていたことでした。再生終了後15秒まで確定を待ち、精度測定全体で集めた確定結果の中から最も一致するもので採点するよう直しました。測定開始時にはスペースのタブのミュート案内を表示して8秒待ってから再生します（精度測定全体の目安は約70秒）。レポートには文ごとの内訳（再生文／採点に使った認識文／一致率）も出ます。v0.33の対策（音量メーターの是正・遅延の削減・精度測定の組み込み）と、v0.32までの機能（MyMemoryメール欄・翻訳の代替経路と枠枯渇対策・事前チェック・セルフチェック・返事（JA→EN）・固有名詞辞書・翻訳ベンチ・レポート・参考値注記・診断表示・空回り対策・開始の段階表示とタイムアウト・方法Bの直近90秒照合・遅延の中央値判定）はそのまま使えます。</p>
 
 <!-- status strip -->
 <div class="strip" aria-label="現在の状態">
@@ -252,7 +252,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <li>Xスペースに入室し、配線ガイド通りにスペース音声をこのページの入力へ渡す（入力ソースを選択）</li>
 <li>このページで「通訳を開始」→ 音量が 40〜75 に入るようゲイン調整</li>
 <li>精度は検証フローに組み込み済みです（事前チェックの後に既知文3文を自動再生して照合します。手動で「精度テスト」や「CC照合」を先に実施しても構いません）</li>
-<li>下の「60秒検証を開始」を押す（まず事前チェック：テスト音声で「音量（ゲイン適用後）が実際に動くこと」と「認識が1件でも返ること」を確認します。認識が返っていれば、メーターが低くても音は届いていると判定して通過します。どちらも欠けたら理由を表示して開始しません。次に精度測定（既知文3文を再生して認識と照合、約20〜40秒）を行い、その後に60秒の計測が始まります。途中で「今すぐ判定」も可）</li>
+<li>下の「60秒検証を開始」を押す（まず事前チェック：テスト音声で「音量（ゲイン適用後）が実際に動くこと」と「認識が1件でも返ること」を確認します。認識が返っていれば、メーターが低くても音は届いていると判定して通過します。どちらも欠けたら理由を表示して開始しません。次に精度測定（スペースのタブのミュート案内の後、既知文3文を再生して認識と照合。確定結果の到着を待つため全体で約70秒）を行い、その後に60秒の計測が始まります。途中で「今すぐ判定」も可）</li>
 <li>判定とレポートが出る → 「レポートをコピー」でそのまま共有</li>
 </ol>
 <div class="controls">
@@ -316,7 +316,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <h2>認識精度の検証（誤認識を「合格」にしない）</h2>
 <p class="sub">v0.21の失敗は「誤認識した英語を忠実に翻訳した」ことでした。件数・翻訳成功率だけでは捕まえられないため、正解テキストとの単語一致率で測ります。どちらか一方の実施で、60秒検証の精度項目が有効になります。</p>
 <h3 style="font-size:14px;margin:14px 0 4px">方法A：精度テスト（既知文を再生 → 認識と照合）</h3>
-<p class="sub" style="margin:0 0 8px">通訳を開始した状態で押すと、既知の英語3文を順に再生し、認識結果と単語単位で照合します（スピーカー→マイクの経路が必要です。VB-CABLE経由の場合は再生先をケーブル入力に向けてください）。「60秒検証を開始」した場合は、この精度テストが事前チェックの後に自動で実行され、結果がそのまま検証レポートの精度項目に入ります。スペース音声と重なった場合は、照合区間内の確定結果のうち最も一致したもので採点しますが、重なりが強いと過小評価になることがあります。</p>
+<p class="sub" style="margin:0 0 8px">通訳を開始した状態で押すと、既知の英語3文を順に再生し、認識結果と単語単位で照合します（スピーカー→マイクの経路が必要です。VB-CABLE経由の場合は再生先をケーブル入力に向けてください）。「60秒検証を開始」した場合は、この精度テストが事前チェックの後に自動で実行され、結果がそのまま検証レポートの精度項目に入ります。測定開始時にスペースのタブのミュート案内が表示され、8秒待ってから再生が始まります（全体の目安は約70秒）。確定結果の到着が遅い場合に備え、再生終了後15秒まで待ち、精度測定全体で集めた確定結果の中から最も一致したもので採点します。ミュートできない場合も測定できますが、スペース音声の重なりが強いと過小評価になることがあります。</p>
 <div class="controls" style="margin-top:0">
 <button class="btn primary" id="btnLoop">精度テストを開始（3文）</button>
 <span class="sub" id="loopSummary" style="align-self:center"></span>
@@ -1192,7 +1192,7 @@ var fixedEn = applied.text;
    最も一致したもので行う（runAccuracyPhase 側）。テスト区間のエントリは
    スペース発話ではないので、翻訳・件数・遅延の統計対象から外す */
 var isTest = !!(state.loop && state.loop.waiting);
-if(isTest) state.loop.candidates.push(fixedEn);
+if(isTest){ state.loop.candidates.push(fixedEn); if(state.accuracyPool) state.accuracyPool.push(fixedEn); }
 var entry = {time:new Date(), en:fixedEn, rawEn:en, fixes:applied.fixes, ja:"（翻訳中…）", conf:conf, latency:latency, latProv:(typeof latProv==="number"? latProv: null), level:Math.round(state.lastLevel), rawLevel:Math.round(state.lastRawLevel || 0), test:isTest};
 state.entries.unshift(entry);
 if(!isTest) state.transTry++;
@@ -1621,8 +1621,8 @@ if(!ok) return;
 state.accuracyPhaseRunning = true;
 $("btnVerify").disabled = true;
 var vw = $("verifyWarn");
-state.onAccuracyProgress = function(i, total){
-vw.textContent = "精度測定中… 既知文 " + i + " / " + total + " を再生して認識と照合しています。この後に60秒計測が始まります。";
+state.onAccuracyProgress = function(i, total, msg){
+vw.textContent = msg || ("精度測定中… 既知文 " + i + " / " + total + " を再生して照合しています（確定結果の到着を待つため1文あたり最大約20秒）。この後に60秒計測が始まります。");
 vw.classList.add("show");
 };
 logDiag("selfcheck", "精度測定を開始します（既知文3文・検証フロー組み込み）");
@@ -1653,7 +1653,7 @@ var d=document.createElement("div"); d.className="log-item";
 d.innerHTML = '<div class="en"></div><div class="ja" style="font-size:13px"></div><div class="meta mono"></div>';
 d.querySelector(".en").textContent = "正解: " + r.expected;
 d.querySelector(".ja").textContent = "認識: " + r.got;
-d.querySelector(".meta").textContent = "単語一致率 " + Math.round(r.score*100) + "%" + (r.score>=0.7 ? " ・ 合格" : " ・ 要確認");
+d.querySelector(".meta").textContent = "単語一致率 " + Math.round(r.score*100) + "%" + (r.score>=0.7 ? " ・ 合格" : " ・ 要確認") + (typeof r.candidates === "number" ? " ・ 照合候補 " + r.candidates + " 件から最良一致" : "");
 box.appendChild(d);
 });
 if(state.loopResults.length){
@@ -1661,39 +1661,78 @@ var avg = state.loopResults.reduce(function(a,r){return a+r.score;},0)/state.loo
 $("loopSummary").textContent = "平均一致率 " + Math.round(avg*100) + "%（" + state.loopResults.length + "文）";
 }
 }
-/* 精度測定の本体：既知文3文を順に再生し、再生区間内の確定結果のうち
-   最も一致したもので単語一致率を採点する。手動ボタンと60秒検証フローの両方から使う。
+/* 精度測定の本体（v0.34で時間合わせを是正）：既知文3文を順に再生し、照合する。
+   2026-12-26の実スペース検証で精度16%となった主因は、確定結果の到着が遅い
+   （確定遅延 中央値8.3秒）のに再生終了後5秒で採点を打ち切っていたため、
+   採点窓と確定結果がずれていたこと。対策：
+   (1) 再生終了後15秒まで確定結果を待つ（高一致が返れば早期終了）。
+   (2) 採点は文ごとの窓ではなく、精度測定フェーズ全体で集めた確定結果
+       （accuracyPool）の中から最も一致するもので行う。遅れて届いた確定が
+       次の文の窓に入っても正しく拾える。スペース発話が混入しても
+       ベストマッチで拾う設計は維持。
+   (3) フェーズ開始時にスペースのタブのミュート案内を表示し、8秒待ってから再生する。
    認識結果が1件も返らなかった場合は測定失敗として done(false) を返し、
    既存の精度値（CC照合等）は上書きしない */
+var ACC_GRACE_MS = 15000;      /* 再生終了後に確定結果を待つ猶予 */
+var ACC_MUTE_WAIT_MS = 8000;   /* ミュート案内の待機 */
+var ACC_ESTIMATE = "約70秒";   /* 所要時間の目安（ミュート待機＋3文×最大約20秒） */
+function bestMatchInPool(sent){
+var best = 0, bestText = "";
+(state.accuracyPool || []).forEach(function(c){ var sc = wordMatch(sent, c); if(sc > best){ best = sc; bestText = c; } });
+return {score:best, text:bestText};
+}
 function runAccuracyPhase(done){
 if(!("speechSynthesis" in window)){ done(false); return; }
 state.loopResults = []; renderLoop();
-var idx = 0, anyCandidate = false;
+state.accuracyPool = [];
+var idx = 0;
+/* ミュート案内＋待機：待機中の確定結果もテスト区間として統計から外す */
+state.loop = {expected:null, waiting:true, candidates:[], spokeEndAt:0};
+var waitStart = Date.now();
+function muteWait(){
+if(!state.running){
+state.loop = null;
+logDiag("selfcheck", "精度測定を中止しました（通訳が停止しています）");
+done(false); return;
+}
+var remain = Math.ceil((ACC_MUTE_WAIT_MS - (Date.now() - waitStart)) / 1000);
+if(remain <= 0){ next(); return; }
+var msg = "精度測定の準備：スペースのタブをミュートしてください（あと " + remain + " 秒で既知文の再生を始めます）。ミュートできない場合も測定はできますが、スペース音声が混ざって精度が過小評価になることがあります。精度測定全体の所要時間の目安は" + ACC_ESTIMATE + "です。";
+if(state.onAccuracyProgress) state.onAccuracyProgress(0, LOOP_SENTENCES.length, msg);
+$("loopSummary").textContent = msg;
+setTimeout(muteWait, 500);
+}
+function finishPhase(){
+state.loop = null;
+if(state.loopResults.length && state.accuracyPool.length){
+/* フェーズ全体の候補で最終採点し直す（遅れて届いた確定を拾う） */
+state.loopResults.forEach(function(r){
+var bm = bestMatchInPool(r.expected);
+r.got = bm.text || "（認識なし）"; r.score = bm.score; r.candidates = state.accuracyPool.length;
+});
+renderLoop();
+var avg = state.loopResults.reduce(function(a,r){return a+r.score;},0)/state.loopResults.length;
+setAccuracy(avg, "精度テスト（既知文" + state.loopResults.length + "文）");
+logDiag("selfcheck", "精度測定完了：単語一致率 平均 " + Math.round(avg*100) + "%（既知文" + state.loopResults.length + "文・合格ライン70%・照合候補 " + state.accuracyPool.length + " 件）");
+done(true);
+} else {
+logDiag("selfcheck", "精度測定：認識結果が1件も返らず測定できませんでした（テスト音声が入力に届いていない可能性があります）");
+done(false);
+}
+}
 function next(){
 if(!state.running){
 state.loop = null;
 logDiag("selfcheck", "精度測定を中止しました（通訳が停止しています）");
 done(false); return;
 }
-if(idx >= LOOP_SENTENCES.length){
-state.loop = null;
-if(state.loopResults.length && anyCandidate){
-var avg = state.loopResults.reduce(function(a,r){return a+r.score;},0)/state.loopResults.length;
-setAccuracy(avg, "精度テスト（既知文" + state.loopResults.length + "文）");
-logDiag("selfcheck", "精度測定完了：単語一致率 平均 " + Math.round(avg*100) + "%（既知文" + state.loopResults.length + "文・合格ライン70%）");
-done(true);
-} else {
-logDiag("selfcheck", "精度測定：認識結果が1件も返らず測定できませんでした（テスト音声が入力に届いていない可能性があります）");
-done(false);
-}
-return;
-}
+if(idx >= LOOP_SENTENCES.length){ finishPhase(); return; }
 var sent = LOOP_SENTENCES[idx]; idx++;
 state.loop = {expected:sent, waiting:true, candidates:[], spokeEndAt:0};
 if(state.onAccuracyProgress) state.onAccuracyProgress(idx, LOOP_SENTENCES.length);
 var u = new SpeechSynthesisUtterance(sent); u.lang="en-US"; u.rate=0.92;
-u.onend = function(){ if(state.loop) state.loop.spokeEndAt = Date.now(); };
-u.onerror = function(){ if(state.loop) state.loop.spokeEndAt = Date.now(); };
+u.onend = function(){ if(state.loop && state.loop.expected === sent) state.loop.spokeEndAt = Date.now(); };
+u.onerror = function(){ if(state.loop && state.loop.expected === sent) state.loop.spokeEndAt = Date.now(); };
 speechSynthesis.cancel(); speechSynthesis.speak(u);
 var t0 = Date.now();
 var iv = setInterval(function(){
@@ -1702,24 +1741,23 @@ clearInterval(iv); state.loop = null;
 logDiag("selfcheck", "精度測定を中止しました（通訳が停止しています）");
 done(false); return;
 }
-var cands = state.loop ? state.loop.candidates : [];
-var best = 0, bestText = "";
-cands.forEach(function(c){ var sc = wordMatch(sent, c); if(sc > best){ best = sc; bestText = c; } });
+var bm = bestMatchInPool(sent);
 var spokeEndAt = state.loop ? state.loop.spokeEndAt : 0;
 var elapsed = Date.now() - t0;
-/* 高一致の確定が返れば早期終了。そうでなければ再生終了後5秒まで確定を待ち、最大14秒で打ち切る */
-var finished = best >= 0.85 || (spokeEndAt && Date.now() - spokeEndAt > 5000) || elapsed > 14000;
+/* 再生が終わり、高一致の確定が返れば早期終了。そうでなければ再生終了後
+   ACC_GRACE_MS（15秒）まで確定を待つ。再生終了イベントが来ない場合の保険として
+   開始から35秒でも打ち切る */
+var finished = (spokeEndAt && bm.score >= 0.85) || (spokeEndAt && Date.now() - spokeEndAt > ACC_GRACE_MS) || elapsed > 35000;
 if(finished){
 clearInterval(iv);
-if(cands.length) anyCandidate = true;
-state.loopResults.push({expected:sent, got: bestText || "（認識なし）", score: best});
-if(state.loop) state.loop.waiting = false;
+state.loopResults.push({expected:sent, got: bm.text || "（認識なし）", score: bm.score, candidates: state.accuracyPool.length});
 renderLoop();
+/* 文の間も waiting のままにして、遅れて届く確定をテスト区間として集め続ける */
 setTimeout(next, 700);
 }
 }, 300);
 }
-next();
+muteWait();
 }
 $("btnLoop").addEventListener("click", function(){
 if(!state.running){ toast("先に「通訳を開始」してください"); return; }
@@ -1936,7 +1974,7 @@ var avgLatProv = latFmt(lsR.avgP);
 var fixTotal = state.entries.reduce(function(a,e){ return a + (e.fixes? e.fixes.reduce(function(x,f){return x+f.count;},0): 0); },0);
 var benchPassed = state.bench.filter(function(r){return r&&r.pass;}).length;
 var lines = [];
-lines.push("スペース通訳 検証レポート v0.33");
+lines.push("スペース通訳 検証レポート v0.34");
 lines.push("日時: " + new Date().toLocaleString("ja-JP"));
 lines.push("音量（ゲイン適用後）: 平均 " + avgLevel.toFixed(0) + " / 100 ・ ピーク " + Math.round(state.peak) + "（合格ライン 平均25＝-45dBFS / 表示はdBFS換算：-60dBFS→0、-36dBFS→40、-15dBFS→75）・ 現在の生レベル " + Math.round(state.lastRawLevel || 0) + "（" + fmtDb(state.lastRawDb) + "）");
 if(state.lastVerify && state.lastVerify.low) lines.push("※注意: 直近の検証は平均音量 " + state.lastVerify.avgLevel.toFixed(0) + " が合格ライン（25）未満でした。この回の精度・遅延・件数は「音量不足の条件下の参考値」であり、実力より悪く／良く見える可能性があります。");
@@ -1947,6 +1985,14 @@ lines.push("翻訳枠の状態: " + (state.quotaExhausted ? "⚠ 本日の翻訳
 lines.push("翻訳失敗: " + state.transFailCount + " 件" + (state.lastTransError ? "（最終: " + state.lastTransError.summary + (state.lastTransError.detail ? " — API応答: " + state.lastTransError.detail : "") + " ／ " + fmtTime(state.lastTransError.time) + "）" : "（記録なし）"));
 lines.push("固有名詞辞書: " + ($("dictOn").checked ? "ON" : "OFF") + " ・ 置換 " + fixTotal + " 件");
 lines.push("認識精度: " + (typeof state.accuracy==="number" ? state.accuracySource + " " + (state.accuracyMetric || "単語一致率") + " " + Math.round(state.accuracy*100) + "%（合格ライン 70%）" : "未測定 — 未測定の間は「実用可」と判定しない"));
+if(state.loopResults && state.loopResults.length){
+lines.push("精度内訳（既知文テスト・文ごと）:");
+state.loopResults.forEach(function(r, i){
+lines.push(" " + (i+1) + ") 再生文: " + r.expected);
+lines.push("    採点に使った認識文: " + r.got);
+lines.push("    一致率: " + Math.round(r.score*100) + "%" + (typeof r.candidates === "number" ? "（照合候補 " + r.candidates + " 件から最良一致）" : ""));
+});
+}
 lines.push("認識診断: セッション開始 " + state.diagCounts.start + " 回 ・ 終了 " + state.diagCounts.end + " 回 ・ エラー " + state.diagCounts.error + " 件 ・ 確定結果 " + state.diagCounts.result + " 件" + (state.lastSessionMs != null ? " ・ 直近セッション " + state.lastSessionMs + " ms" : "") + (state.spinHalted ? " ・ ⚠セッション即終了が続いたため自動再開を停止中" : "") + (state.lastError ? " ・ 最終エラー " + state.lastError.detail + "（" + fmtTime(state.lastError.time) + "）" : " ・ エラー記録なし"));
 lines.push("入力ソース: " + $("deviceNow").textContent);
 lines.push("翻訳ベンチ: " + (state.bench.length? benchPassed + " / " + BENCH.length + " 合格": "未実施"));
@@ -1974,7 +2020,7 @@ else { $("reportPreview").select(); document.execCommand("copy"); done();}
 });
 $("btnDownload").addEventListener("click", function(){
 var lsD = latencyStats();
-var data = {version:"0.33", at:new Date().toISOString(), verifyAvgLevel:(state.lastVerify? Math.round(state.lastVerify.avgLevel): null), lowVolumeReference: !!(state.lastVerify && state.lastVerify.low), diagCounts:state.diagCounts, spinHalted:state.spinHalted, lastSessionMs:state.lastSessionMs, lastError:(state.lastError? {code:state.lastError.detail, time:state.lastError.time.toISOString()}: null), transFailCount:state.transFailCount, transFallback:state.transFallback, fallbackTry:state.fallbackTry, fallbackOk:state.fallbackOk, fallbackNetFail:state.fallbackNetFail, fallbackEmptyFail:state.fallbackEmptyFail, fallbackOtherFail:state.fallbackOtherFail, fallbackActive:state.fallbackActive, quotaExhausted:state.quotaExhausted, quotaSince:(state.quotaSince? state.quotaSince.toISOString(): null), mymemoryEmailSet: !!getMmEmail(), latencyStats:{count:lsD.n, excludedFirst:true, avgFinalMs:lsD.avgF, medianFinalMs:lsD.medF, avgProvMs:lsD.avgP, medianProvMs:lsD.medP}, lastTransError:(state.lastTransError? {summary:state.lastTransError.summary, detail:state.lastTransError.detail, time:state.lastTransError.time.toISOString()}: null), diag:state.diag.map(function(e){return {time:e.time.toISOString(), type:e.type, detail:e.detail};}), entries:state.entries.map(function(e){return {time:e.time.toISOString(), en:e.en, rawEn:e.rawEn, fixes:e.fixes, ja:e.ja, via:(e.via || null), transError:(e.transError || null), level:e.level, rawLevel:e.rawLevel, test:!!e.test, latencyMs:e.latency, latencyProvMs:e.latProv, confidence:e.conf};}), replies:state.replyEntries.map(function(e){return {time:e.time.toISOString(), ja:e.ja, en:e.en};}), bench:state.bench};
+var data = {version:"0.34", accuracyDetail:(state.loopResults || []).map(function(r){return {expected:r.expected, got:r.got, score:r.score, candidates:(typeof r.candidates==="number"? r.candidates: null)};}), at:new Date().toISOString(), verifyAvgLevel:(state.lastVerify? Math.round(state.lastVerify.avgLevel): null), lowVolumeReference: !!(state.lastVerify && state.lastVerify.low), diagCounts:state.diagCounts, spinHalted:state.spinHalted, lastSessionMs:state.lastSessionMs, lastError:(state.lastError? {code:state.lastError.detail, time:state.lastError.time.toISOString()}: null), transFailCount:state.transFailCount, transFallback:state.transFallback, fallbackTry:state.fallbackTry, fallbackOk:state.fallbackOk, fallbackNetFail:state.fallbackNetFail, fallbackEmptyFail:state.fallbackEmptyFail, fallbackOtherFail:state.fallbackOtherFail, fallbackActive:state.fallbackActive, quotaExhausted:state.quotaExhausted, quotaSince:(state.quotaSince? state.quotaSince.toISOString(): null), mymemoryEmailSet: !!getMmEmail(), latencyStats:{count:lsD.n, excludedFirst:true, avgFinalMs:lsD.avgF, medianFinalMs:lsD.medF, avgProvMs:lsD.avgP, medianProvMs:lsD.medP}, lastTransError:(state.lastTransError? {summary:state.lastTransError.summary, detail:state.lastTransError.detail, time:state.lastTransError.time.toISOString()}: null), diag:state.diag.map(function(e){return {time:e.time.toISOString(), type:e.type, detail:e.detail};}), entries:state.entries.map(function(e){return {time:e.time.toISOString(), en:e.en, rawEn:e.rawEn, fixes:e.fixes, ja:e.ja, via:(e.via || null), transError:(e.transError || null), level:e.level, rawLevel:e.rawLevel, test:!!e.test, latencyMs:e.latency, latencyProvMs:e.latProv, confidence:e.conf};}), replies:state.replyEntries.map(function(e){return {time:e.time.toISOString(), ja:e.ja, en:e.en};}), bench:state.bench};
 var blob = new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
 var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="space-interpreter-verify.json"; a.click();
 setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
